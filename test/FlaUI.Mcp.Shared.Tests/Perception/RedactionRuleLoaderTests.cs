@@ -60,6 +60,38 @@ public class RedactionRuleLoaderTests : IDisposable
         { "version": 1, "rules": [ { "name": "bare", "processName": "a" } ] }
         """)).Message, StringComparison.Ordinal);
 
+    [Theory]
+    [InlineData("", "namePattern")]
+    [InlineData("  ", "namePattern")]
+    [InlineData("", "automationIdPattern")]
+    [InlineData("  ", "automationIdPattern")]
+    public void A_blank_automationId_counts_as_not_set(string automationId, string otherField)
+    {
+        var rule = Assert.Single(RedactionRuleFile.Load(Write($$"""
+        { "version": 1, "rules": [ { "name": "r", "processName": "app", "automationId": "{{automationId}}", "{{otherField}}": "secret" } ] }
+        """)));
+        Assert.True(rule.Matches("app", () => "secretBox", () => "my secret"));
+        Assert.False(rule.Matches("app", () => "other", () => "other"));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void A_rule_whose_only_condition_is_a_blank_automationId_is_rejected_and_named(string automationId) =>
+        Assert.Contains("hollow", Rejects(Write($$"""
+        { "version": 1, "rules": [ { "name": "hollow", "processName": "a", "automationId": "{{automationId}}" } ] }
+        """)).Message, StringComparison.Ordinal);
+
+    [Fact] public void An_automationId_keeps_its_own_spaces() =>
+        Assert.Equal(" x ", Assert.Single(RedactionRuleFile.Load(Write("""
+        { "version": 1, "rules": [ { "name": "r", "processName": "a", "automationId": " x " } ] }
+        """))).AutomationId);
+
+    [Fact] public void A_null_rule_is_rejected_and_located() =>
+        Assert.Contains("at index 1", Rejects(Write("""
+        { "version": 1, "rules": [ { "name": "ok", "processName": "a", "automationId": "x" }, null ] }
+        """)).Message, StringComparison.Ordinal);
+
     [Fact] public void Global_together_with_processName_is_rejected_and_named() =>
         Assert.Contains("both", Rejects(Write("""
         { "version": 1, "rules": [ { "name": "both", "global": true, "processName": "a", "automationId": "x" } ] }

@@ -149,6 +149,10 @@ public static class RedactionRuleFile
         for (int i = 0; i < rules.Count; i++)
         {
             var r = rules[i];
+            if (r is null)
+                throw new RedactionConfigException($"Rule at index {i}: is null. Remove it or write a rule in its place.");
+            // Blank counts as not set: kept, it would match only a blank id and switch the whole rule off.
+            var automationId = string.IsNullOrWhiteSpace(r.AutomationId) ? null : r.AutomationId;
             var label = string.IsNullOrWhiteSpace(r.Name) ? $"at index {i}" : $"'{r.Name}'";
             if (string.IsNullOrWhiteSpace(r.Name))
                 throw new RedactionConfigException($"Rule {label}: 'name' is required and must be non-empty.");
@@ -160,7 +164,7 @@ public static class RedactionRuleFile
             if (!r.Global && string.IsNullOrWhiteSpace(r.ProcessName))
                 throw new RedactionConfigException(
                     $"Rule '{r.Name}': needs 'processName', or 'global': true to opt into a machine-wide rule.");
-            if (string.IsNullOrEmpty(r.AutomationId) && string.IsNullOrEmpty(r.AutomationIdPattern)
+            if (automationId is null && string.IsNullOrEmpty(r.AutomationIdPattern)
                 && string.IsNullOrEmpty(r.NamePattern))
                 throw new RedactionConfigException(
                     $"Rule '{r.Name}': needs at least one of automationId / automationIdPattern / namePattern. " +
@@ -168,7 +172,7 @@ public static class RedactionRuleFile
 
             // Trimmed: a padded name would load, never match, and silently redact nothing.
             built.Add(new RedactionRule(r.Name!, r.ProcessName?.Trim(), r.Global,
-                                        r.AutomationId, r.AutomationIdPattern, r.NamePattern));
+                                        automationId, r.AutomationIdPattern, r.NamePattern));
         }
         return built.ToArray();
     }

@@ -192,7 +192,7 @@ Start the server with `--redaction-rules <path>`. Omit the flag and the feature 
 | `name` | **Required.** Identifies the rule in diagnostics — and reaches the agent (see the warning below). |
 | `processName` | Restrict to one process (no `.exe`, case-insensitive; spaces around it are ignored). **Required** unless `global` is true; a blank name is rejected. |
 | `global` | `true` ⇒ apply in every process. Use sparingly. ⚠ **Mutually exclusive with `processName`** — a rule setting both is rejected. |
-| `automationId` | Exact automation-id match. |
+| `automationId` | Exact automation-id match. Blank counts as not set. |
 | `automationIdPattern` | Regex over the automation id. |
 | `namePattern` | Regex over the element's raw name. |
 

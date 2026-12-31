@@ -10,6 +10,11 @@ All notable changes to this project are documented here. This project adheres to
 - **A redaction rule with spaces around its `processName` now works, and a blank one is rejected.** Both used to load
   without a warning and never match, so the text they were meant to hide was not redacted. **A rules file that
   contains a blank `processName` no longer loads**; give the rule a process name or `"global": true`.
+- **A blank `automationId` in a redaction rule now counts as not set.** Next to a pattern it used to switch the rule
+  off for every element that has an automation id, without a warning. **A rule whose only condition is a blank
+  `automationId` no longer loads.**
+- **A `null` entry in a redaction rules file is reported with its position.** It used to crash
+  `check-redaction-rules`, and the server's refusal to start blamed a locked file.
 - **A damaged lease file with a repeated key now reads as locked.** It used to cause an unexpected error; input was
   blocked either way.
 
