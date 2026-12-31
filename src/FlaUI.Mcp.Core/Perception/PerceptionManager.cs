@@ -31,7 +31,7 @@ public sealed class PerceptionManager
     /// consumed — this accessor exists so the backing field is READ (avoids CS0169/CS0414) and so
     /// InputTools can reach the classifier without a second DI parameter (Classifier accessor, not a
     /// new constructor param). PUBLIC, not internal: InputTools lives in FlaUI.Mcp.Server, a DIFFERENT
-    /// assembly from this Core type, and Core's [assembly: InternalsVisibleTo] (AssemblyInfo.cs:2) grants
+    /// assembly from this Core type, and Core's [assembly: InternalsVisibleTo] (AssemblyInfo.cs) grants
     /// access only to "FlaUI.Mcp.Tests" — an `internal` accessor here is invisible to Server and fails to
     /// compile (verified: CS1061 across all four InputTools.cs call sites).</summary>
     public SensitivityClassifier Classifier => _classifier;

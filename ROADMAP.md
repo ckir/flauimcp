@@ -223,6 +223,21 @@ Mutter's source has no window-list or virtual-input protocol for ordinary progra
 service answers only its own portal components (checked 2026-12-31). Probably needs a small GNOME Shell extension the
 user installs, plus the desktop portal, which asks the user for permission to send input. Not tested.
 
+### B10 — One input action at a time
+
+Two input calls sent in parallel can mix. Measured 2026-12-31 with a fake input sink: typing `aaaaaaaaaa` and
+`bbbbbbbbbb` at once through `InputGuard` arrived as `babababababaabababab`. Clicks, drags and pastes have no
+protection against overlapping either. The MCP library starts each incoming message without waiting for the previous
+one (`McpSessionHandler.cs:192-206` in ModelContextProtocol 1.4.0), so a client that sends calls in parallel can cause
+this. Affects Windows today.
+
+**What it takes:** let one input action finish before the next starts. The whole paste sequence (save the clipboard, set
+it, press Ctrl+V, verify, restore) counts as one action. Still to decide: whether the second call waits or is refused,
+and how its timeout counts. Needs tests on a real Windows desktop.
+
+**When:** before Stage 4 of the Linux work, when the Linux server starts typing and clicking. Approved by the operator
+2027-01-01.
+
 ---
 
 ## ✅ CLOSED (v0.18.0) — the activation hook was never broken. Claude Code loads plugin hooks only at client startup.
