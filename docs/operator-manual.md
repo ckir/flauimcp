@@ -190,7 +190,7 @@ Start the server with `--redaction-rules <path>`. Omit the flag and the feature 
 | Field | Meaning |
 |---|---|
 | `name` | **Required.** Identifies the rule in diagnostics — and reaches the agent (see the warning below). |
-| `processName` | Restrict to one process (case-insensitive; spaces around it are ignored). Write `app`, not `app.exe`: a name ending in `.exe` is rejected. **Required** unless `global` is true; a blank name is rejected. |
+| `processName` | Restrict to one process (case-insensitive; spaces around it are ignored). Write `app`, not `app.exe`: a name ending in `.exe`, or containing a folder or a wildcard, is rejected. **Required** unless `global` is true; a blank name is rejected. |
 | `global` | `true` ⇒ apply in every process. Use sparingly. ⚠ **Mutually exclusive with `processName`** — a rule setting both is rejected. |
 | `automationId` | Exact automation-id match. Blank counts as not set. |
 | `automationIdPattern` | Regex over the automation id. |
@@ -205,7 +205,7 @@ Start the server with `--redaction-rules <path>`. Omit the flag and the feature 
 - **Only the settings above are allowed**, spelled exactly as shown. An unknown one, including a `"comment"` or `"$schema"`, is rejected, and so is a setting written twice.
 - `rules` is required. Write `"rules": []` if you want no rules.
 - An empty pattern counts as not set; a pattern of only spaces is rejected.
-- An invalid file **refuses server startup** rather than starting unprotected. A file saved from Notepad with a UTF-8 BOM loads fine.
+- An invalid file **refuses server startup** rather than starting unprotected. Save it as UTF-8; a file in an older encoding that contains letters such as `é` is rejected. A file saved from Notepad with a UTF-8 BOM loads fine.
 
 ⚠ **Rule names reach the agent.** A redacted element reports `redactedBy: "rule:<name>"`, so the name itself is a disclosure. Name a rule for what it protects, not for the secret — `acme-prod-vault` is a poor rule name; `vault-field` is fine.
 

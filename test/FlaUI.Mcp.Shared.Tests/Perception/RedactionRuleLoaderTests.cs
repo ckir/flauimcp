@@ -240,6 +240,46 @@ public class RedactionRuleLoaderTests : IDisposable
         Assert.Contains("without '.exe'", message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("C:\\\\Tools\\\\app")]
+    [InlineData("C:\\\\Tools\\\\app.exe")]
+    [InlineData("tools/app")]
+    [InlineData("app*")]
+    [InlineData("ap?")]
+    public void A_processName_with_a_path_or_wildcard_is_rejected_and_named(string processName)
+    {
+        var message = Rejects(Write($$"""
+        { "version": 1, "rules": [ { "name": "pathy", "processName": "{{processName}}", "automationId": "x" } ] }
+        """)).Message;
+        Assert.Contains("'pathy'", message, StringComparison.Ordinal);
+        Assert.Contains("no folder or wildcard", message, StringComparison.Ordinal);
+    }
+
+    /// Decoded leniently, the bad byte becomes a replacement character and the rule never matches.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Text_that_is_not_utf8_is_rejected(bool withUtf8Bom)
+    {
+        var p = Path.Combine(_dir, "latin1.json");
+        var body = System.Text.Encoding.Latin1.GetBytes("""{ "version": 1, "rules": [ { "name": "r", "processName": "a", "namePattern": "Café" } ] }""");
+        File.WriteAllBytes(p, withUtf8Bom ? [0xEF, 0xBB, 0xBF, .. body] : body);
+        Assert.Contains("not saved as UTF-8", Rejects(p).Message, StringComparison.Ordinal);
+    }
+
+    public static TheoryData<string> UnicodeEncodings => new() { "utf-8", "utf-8 bom", "utf-16", "utf-16BE" };
+
+    [Theory]
+    [MemberData(nameof(UnicodeEncodings))]
+    public void Accented_and_greek_letters_load_from_every_unicode_encoding(string encoding)
+    {
+        var p = Path.Combine(_dir, "unicode.json");
+        File.WriteAllText(p, """{ "version": 1, "rules": [ { "name": "r", "processName": "a", "namePattern": "Café Αθήνα" } ] }""",
+            encoding == "utf-8" ? new System.Text.UTF8Encoding(false)
+            : encoding == "utf-8 bom" ? new System.Text.UTF8Encoding(true) : System.Text.Encoding.GetEncoding(encoding));
+        Assert.True(Assert.Single(RedactionRuleFile.Load(p)).Matches("a", () => null, () => "Café Αθήνα"));
+    }
+
     [Fact] public void A_rule_using_every_setting_with_dots_in_its_processName_loads()
     {
         var rule = Assert.Single(RedactionRuleFile.Load(Write("""

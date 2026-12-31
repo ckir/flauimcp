@@ -118,10 +118,20 @@ public static class RedactionRuleFile
             // BOM-detecting decode, so a UTF-8 or UTF-16 BOM'd rule file behaves exactly as it did when
             // this was File.ReadAllText. System.Text.Json rejects a leading BOM outright, so handing it
             // raw bytes would turn a perfectly valid operator file into "could not parse".
-            using var reader = new StreamReader(new MemoryStream(bytes), System.Text.Encoding.UTF8,
+            // Strict UTF-8: a lenient decode turns a bad byte into a replacement character, and the rule
+            // then never matches. Its BOM is skipped here because the reader would answer it by switching to
+            // the lenient decoder.
+            var bom = System.Text.Encoding.UTF8.Preamble;
+            int start = bytes.AsSpan().StartsWith(bom) ? bom.Length : 0;
+            using var reader = new StreamReader(new MemoryStream(bytes, start, bytes.Length - start),
+                                                new System.Text.UTF8Encoding(false, throwOnInvalidBytes: true),
                                                 detectEncodingFromByteOrderMarks: true);
             using var doc = JsonDocument.Parse(reader.ReadToEnd());
             return ReadFile(doc.RootElement, $"'{path}'");
+        }
+        catch (System.Text.DecoderFallbackException)
+        {
+            throw new RedactionConfigException($"'{path}' is not saved as UTF-8. Open it in an editor and save it as UTF-8.");
         }
         catch (Exception ex) when (ex is not RedactionConfigException)
         {
@@ -195,6 +205,10 @@ public static class RedactionRuleFile
 
         // Trimmed: a padded name would load, never match, and silently redact nothing.
         processName = processName?.Trim();
+        if (processName is not null && processName.IndexOfAny(['\\', '/', '*', '?']) >= 0)
+            throw new RedactionConfigException(
+                $"{where}: 'processName' takes a plain name with no folder or wildcard, such as \"notepad\". " +
+                $"'{processName}' would never match.");
         if (processName is not null && processName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
             throw new RedactionConfigException(
                 $"{where}: write 'processName' without '.exe'. '{processName}' would never match.");

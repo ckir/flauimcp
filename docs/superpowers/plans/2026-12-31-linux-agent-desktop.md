@@ -28,7 +28,7 @@ Stages 0 and 1 can start now. Each later stage gets exact files, names and tests
 - App launching with the Chrome and Electron options; Firefox and password managers refused.
 - The window and reading tools, except screenshots, with password and operator redaction.
 - First measure real apps: process name, program file, command line and app name, and how often each is missing. Then add program file and app name to the shared rules, and decide list layout and the answer for a missing value.
-- The redaction rules file refuses a process name ending in `.exe`. Check what Windows apps running under Wine report on Linux: if it ends in `.exe`, that refusal must be Windows-only.
+- The redaction rules file refuses a process name ending in `.exe`, or containing `/`, `\`, `*` or `?`. Check what Windows apps running under Wine report on Linux: if real names look like that, the refusal must be Windows-only.
 - `SensitivityClassifier.Classify` alone lets an unidentified process through; the Windows readers add a second check (`CannotEvaluateFor`) and one for unreadable names. Linux reading must go through one place that always does all three.
 - Done when: Chrome and NotepadNext can be read, redaction tests pass for each reading tool, and the shared rules check all three values with a test for each. The app name must never go in the window class field, which skips the password manager list.
 

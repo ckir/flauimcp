@@ -14,7 +14,9 @@ All notable changes to this project are documented here. This project adheres to
   - A missing or `null` `rules` list. An explicit `"rules": []` still loads.
   - The same setting written twice.
   - A pattern that contains only spaces.
-  - A `processName` that ends in `.exe`. Write `app`, not `app.exe`.
+  - A `processName` that ends in `.exe`, or contains a folder or a wildcard. Write `app`, not `app.exe`,
+    `C:\Tools\app` or `app*`.
+  - A file that is not saved as UTF-8 (or UTF-16) and contains letters such as `é`. Save it as UTF-8.
 
 ### Fixed
 
