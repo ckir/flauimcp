@@ -79,7 +79,8 @@ Throwaway tests ran on the owner's machine with Sway 1.11, hidden unless stated.
 | Chrome page content with `--force-renderer-accessibility` | visible |
 | Second Chrome on a profile already in use | no window appeared in the new desktop |
 | Main desktop's windows and focus after a hidden run | unchanged |
-| Visible window on MATE: read, press, 24 clicks | works; the main desktop's focused window changed while it was open |
+| Visible window on MATE: read, press, 24 clicks | works |
+| Main desktop's focus with the visible window | taken once, when the window opened; after focus was given back, a new app, clicks and typing did not take it |
 | NotepadNext (Qt 6): open a file, type, Ctrl+S | text saved to disk; menus and buttons readable |
 | NotepadNext's typed text through accessibility | not readable; visible in a screenshot |
 | Firefox (snap), own profile | window opens; page content not readable, cause unknown |
@@ -87,13 +88,14 @@ Throwaway tests ran on the owner's machine with Sway 1.11, hidden unless stated.
 | Chrome inside a bubblewrap wrapper | refuses to start |
 | Building the Windows projects on Linux (`-p:EnableWindowsTargeting=true`) | succeeds, no errors |
 
-**Not tested:** Flatpak apps, pop-up menus, display scaling, the visible window on a Wayland host, and any of this from
-.NET. The plan must test .NET access and pop-up menus first, before work that depends on them.
+**Not tested:** Flatpak apps, pop-up menus, display scaling, the visible window on a Wayland host, what Sway does when
+the user closes its outer window, and any of this from .NET. The plan must test .NET access, pop-up menus and closing
+the outer window first, before work that depends on them.
 
 ## 5. How it behaves
 
 **Starting.** The desktop starts the first time the agent launches an app. Listing windows before then returns an
-empty list. There is one desktop per running server.
+empty list. There is at most one agent desktop per user.
 
 **Visible or hidden.** Visible by default, as a window titled so the user can tell it belongs to the agent. With
 `--hidden-desktop`, or when no main display is available, it runs hidden. (Call: the owner was told it "opens as a
@@ -110,18 +112,23 @@ agent's actions must not take it.
   Chrome.
 - Apps do not get the user's keyring, SSH or GPG agents, or sound, because those live in the main session. Apps that
   store logins there will ask again.
-- If no window appears within 15 seconds, the launch fails with an error saying the app may already be running on
+- If no window appears within the tool's existing `timeoutMs` (default 10 seconds, as on Windows), the launch fails with an error saying the app may already be running on
   the main desktop, may need X11, or may have exited. It never reports success without a window.
 - Known password managers are refused at launch.
 
-**Ending.** When the server stops:
+**Ending.** The desktop is not tied to the life of one server, because agent sessions restart often and must not take
+unsaved work with them. (Call.)
 
-- A visible desktop with windows still open stays open until the user closes it, so unsaved work is not lost.
-- A hidden desktop asks each app to close, waits 10 seconds, then stops. Unsaved work in a hidden desktop can be
-  lost; the documentation must say so.
-- A later server starts a new desktop and does not reconnect to an old one.
-
-(Call.)
+- When the server stops, a visible desktop with windows still open stays open. The next server reconnects to it and the
+  agent sees the same windows. Old handles and element references are not reused.
+- A visible desktop with no windows ends when the server stops.
+- A hidden desktop asks each app to close when the server stops, waits 10 seconds, then ends. Unsaved work in a hidden
+  desktop can be lost; the documentation must say so.
+- If a second server starts while the first is still using the desktop, its launches fail with an error saying another
+  agent session has it. It never shares or takes over the desktop.
+- Closing the outer window asks every app to close and ends the desktop once they have. If an app stays open, for
+  example to ask about saving, the outer window comes back so the user can answer.
+- `flaui-mcp desktop stop` does the same from a terminal.
 
 **If the desktop crashes.** Every handle and element reference becomes invalid, tools return an error saying the
 agent's desktop ended, and the next launch starts a new one.
@@ -139,7 +146,10 @@ agent's desktop ended, and the next launch starts a new one.
   server needs its own.
 - **Password fields** are redacted by their accessibility role, never by trusting the app to return bullets. In
   screenshots they are covered; if their position cannot be determined, the screenshot is refused.
-- **Operator redaction rules** use the same file format.
+- **Operator redaction rules** use the same file format. `automationId` matches the ID an app gives the element through
+  accessibility. Many Linux apps give none, so if a rule for that app depends on an ID and the element has none, the
+  element is redacted. This can hide too much; `check-redaction-rules` must warn about it. (Call: a rule that loads
+  but never matches would silently remove protection.)
 
 **Stricter than Windows.** On Windows, accessibility actions such as setting a value need no lease and are not
 checked against the terminal list. On Linux they still need no lease, but they are refused on a terminal unless the
@@ -184,6 +194,10 @@ from a screenshot. Text search in screenshots needs OCR and waits for a later st
 
 Tools left out are not offered to the agent at all. (Call: a missing tool is clearer than one that always fails.)
 
+Element types use the same names as on Windows (`Button`, `Edit`, `MenuItem`), translated from the Linux roles, so
+selectors work the same way. A role with no match is reported as `Custom`, with the original role name included.
+`automationId` is the app's accessibility ID, or null.
+
 Where a Windows result has a field with no Linux equivalent, the field stays and is null. Coordinates are pixels on
 the agent's desktop. The server's own instructions to the agent must say that it operates a separate Linux desktop
 and cannot see the user's open windows.
@@ -191,19 +205,23 @@ and cannot see the user's open windows.
 ## 8. Structure
 
 - **`src/FlaUI.Mcp.Shared`** (`net10.0`): the lease format, rate limit, audit, input decision pipeline, app policy,
-  redaction rules, error codes, tool response format and log events. Moved from the Windows projects, not copied.
+  redaction rules, error codes and log events. Moved from the Windows projects, not copied.
   A text search found no direct Windows calls in most of these files; the plan must confirm it by building. Moves
   must not change behaviour or namespaces. The peer reviewer (agy) advised proving Linux in isolation and extracting
   shared code later. This design shares the safety rules from the start and nothing else, so there is never a second
   copy of them. (Call.)
 - **`src/FlaUI.Mcp.Linux`** (`net10.0`, linux-x64): the Linux server, also producing a `flaui-mcp` command.
 - The Windows projects reference the shared one and are otherwise unchanged.
+- The tool response code stays in the Windows server, which finds its tools through that code's location. The Linux
+  server has its own, and one shared set of expected examples tests both.
+- Step 1 has no structured log file. The input audit still goes to stderr. Sharing the log means moving its masking
+  rules too, which is a separate change. (Call.)
 
 Inside the Linux server, four parts with separate jobs:
 
 | Part | Job |
 |---|---|
-| Desktop session | Start, watch and stop Sway, its private bus and folder; launch apps |
+| Desktop session | Start, reconnect to, watch and stop Sway, its private bus and folder; launch apps |
 | Window control | List, focus, close and hit-test windows through Sway |
 | Accessibility | Read elements and perform actions over the accessibility bus (AT-SPI) |
 | Input and capture | Keep one virtual pointer and one virtual keyboard attached while the desktop runs; take screenshots |
