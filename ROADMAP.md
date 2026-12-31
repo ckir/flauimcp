@@ -178,6 +178,20 @@ generic launcher title (`cmd.exe`/`PowerShell`) is never proof of a bare shell.
   unblocks "find agy without flicker"; treat the ordinal-precise composite as a follow-on gated on a real
   need to *interact with* (not merely identify) a background tab.
 
+
+### B5 — Structured log file for the Linux server
+
+The first Linux version (the agent's own desktop, `docs/superpowers/specs/2026-12-31-linux-agent-desktop-design.md`)
+ships without the structured server log that Windows has. Its input audit still goes to stderr, so a failed session
+can only be diagnosed if the client kept that output.
+
+**What it takes:** the log's file writer, tool-call filter and masking live in the Windows server
+(`src/FlaUI.Mcp.Server/Logging/`). Move them into the shared project instead of copying them: a second copy of the
+masking could drift and write sensitive content to disk. The Windows log format must not change. Windows side:
+`docs/superpowers/specs/2026-11-07-structured-logging-design.md`.
+
+**When:** after the first Linux version works. Requested by the operator 2026-12-31.
+
 ---
 
 ## ✅ CLOSED (v0.18.0) — the activation hook was never broken. Claude Code loads plugin hooks only at client startup.
