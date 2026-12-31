@@ -84,6 +84,7 @@ Throwaway tests ran on the owner's machine with Sway 1.11, hidden unless stated.
 | NotepadNext (Qt 6): open a file, type, Ctrl+S | text saved to disk; menus and buttons readable |
 | NotepadNext's typed text through accessibility | not readable; visible in a screenshot |
 | NotepadNext: open the File menu and click Save by position | file saved; the menu is readable but is not in Sway's window list |
+| Same menu item closed, open, then dismissed | accessibility reports it as showing only while open |
 | Closing the visible outer window | the app kept running and stayed readable; a new outer window showed it again |
 | Firefox (snap), own profile | window opens; page content not readable, even with accessibility switched on for the session |
 | Chrome with accessibility switched on for the session, but no Chrome option | page content not readable |
@@ -110,45 +111,56 @@ If the user clicks inside the desktop while the agent is typing, the agent must 
 Long text is sent in pieces with the target checked before each one, and a stop reports how much was sent. Moving the
 mouse over a window must not change which one is focused; Sway does that by default and it must be turned off.
 
-**Layout.** App windows fill the desktop, dialogs appear above them, and the desktop is the same size visible or
-hidden, at a fixed scale of 1. (Call.)
+**Layout.** One app window fills the desktop at a time, dialogs appear above it, and the desktop starts at the same size
+visible or hidden, at a fixed scale of 1. If the user resizes the outer window, positions are read again before use.
+Dragging from one app's window to another is refused in step 1, because both are never in view. (Call.)
 
 **Launching an app.** The app runs as the user, with the user's files and settings (Owner: "All my files").
 
-- Chrome and Chromium get their own profile, kept between runs, so they start signed out of everything. Their normal
-  profile cannot be shared while in use. (Call, told to the owner.) They start with `--force-renderer-accessibility`,
-  the Wayland option, and a password store that does not wait for a keyring. All their usual command names are covered.
-- Electron apps such as VS Code get the same accessibility and Wayland options but keep the user's profile.
-- Firefox is not supported in step 1: it opens, but the agent can only see it in screenshots. The error or result says
-  so. Snap and Flatpak apps are not promised until tested.
+- Chrome and Chromium get their own profile, kept between runs. It starts signed out; anything the user or agent signs
+  in to there stays signed in, protected less strongly than in the normal profile because there is no keyring. Their
+  normal profile cannot be shared while in use. `flaui-mcp desktop reset-browser` deletes the agent's profile. (Call.)
+- They start with `--force-renderer-accessibility`, the Wayland option, and a password store that does not wait for a
+  keyring. All their usual command names are covered.
+- Electron apps such as VS Code get the same options but keep the user's profile, so launching one that is already open
+  on the main desktop fails with the error below. Settings that point apps at the main session are not passed on.
+- Firefox is refused at launch in step 1, with an error suggesting Chrome, because its pages cannot be read and so
+  cannot be redacted. Snap and Flatpak apps are not promised until tested.
 - Accessibility is switched on for the session and for Qt apps, because some apps stay unreadable without it.
 - Apps do not get the user's keyring, SSH or GPG agents, or sound, because those live in the main session. Apps that
   store logins there will ask again.
-- If no window appears within the tool's existing `timeoutMs` (default 10 seconds, as on Windows), the launch fails with an error saying the app may already be running on
-  the main desktop (and may have opened its window there), may need X11, or may have exited. A slow app may still be starting, and the error says that too. The window may belong to a different
-  process from the one launched, as with Chrome and VS Code, so a new window from a related process counts. It never reports success without a window.
+- If no window appears within the tool's existing `timeoutMs` (default 10 seconds, as on Windows), the launch fails. The
+  error says the app may still be starting, may already be running on the main desktop (and may have opened its window
+  there), may need X11, or may have exited. It never reports success without a window.
+- The new window may belong to a different process from the one launched, as with Chrome and VS Code. Any new window of
+  that app counts.
 - Known password managers are refused at launch.
 
 **Ending.** The desktop is not tied to the life of one server, because agent sessions restart often and must not take
 unsaved work with them. (Call.)
 
 - A small separate process looks after the desktop. It must survive the agent program killing the server and
-  everything the server started, and it carries out the rules below even if the server never shuts down cleanly.
-
-- When the server stops, a visible desktop with windows still open stays open. The next server reconnects to it and the
-  agent sees the same windows. Old handles and element references are not reused.
+  everything the server started, and it carries out the rules below even if the server never shuts down cleanly. How
+  the owner's agent program ends its servers must be checked, not assumed.
+- When the server stops, a visible desktop with windows still open stays open. The next server picks it up on its first
+  desktop call, and the agent sees the same windows.
 - A visible desktop with no windows ends when the server stops.
 - A hidden desktop asks each app to close when the server stops, waits 10 seconds, then ends. Unsaved work in a hidden
   desktop can be lost; the documentation must say so.
-- If a second server starts while the first is still using the desktop, its launches fail with an error saying another
-  agent session has it. Only one server can hold the desktop, even if two start at the same moment. A record left by
-  a crashed desktop is detected and cleared, never trusted. It never shares or takes over the desktop.
-- Closing the outer window asks every app to close and ends the desktop once they have. If an app stays open, for
-  example to ask about saving, the outer window comes back so the user can answer.
-- `flaui-mcp desktop stop` does the same from a terminal, and `flaui-mcp desktop status` shows whether a desktop is
-  running, visible or hidden, which server holds it, and its windows.
-- Handle and reference names continue from where the last server stopped, so an old name is refused and never points
-  at a different window.
+- A server started with `--hidden-desktop` never takes over a visible desktop. It refuses and says one is open.
+- If a second server starts while the first is still using the desktop, every tool that needs the desktop fails with an
+  error saying another agent session has it. Only one server can hold it, even if two start at the same moment. A
+  record left by a crashed desktop is detected and cleared, never trusted.
+- Closing the outer window means the user is finished: the server is disconnected so the agent cannot answer dialogs,
+  and every app is asked to close. If any app stays open, for example to ask about saving, the outer window comes back
+  once so the user can answer. Closing it a second time ends the desktop and everything in it.
+- `flaui-mcp desktop stop` does the same from a terminal, for visible and hidden desktops; `--force` ends it at once.
+  `flaui-mcp desktop status` shows whether a desktop is running, visible or hidden, which server holds it, and its
+  windows.
+- When the desktop ends, everything started for it ends too, including background helpers and apps with no window, and
+  its private folder is removed.
+- Handle and reference names are never reused, including after a crash, so an old name is refused and never points at a
+  different window.
 
 **If the desktop crashes.** Every handle and element reference becomes invalid, tools return an error saying the
 agent's desktop ended, and the next launch starts a new one.
@@ -162,20 +174,23 @@ agent's desktop ended, and the next launch starts a new one.
 - **Rate limit, audit and `--read-only-mode`** apply as on Windows. Running as root is treated like running elevated.
 - **Denied apps.** Known password managers cannot be read or operated. A window whose process cannot be identified
   is denied. The check uses the process name, the program file and the window's app name, and any match
-  denies, because some apps run under a general name such as `electron`.
+  denies, because some apps run under a general name such as `electron` or start through a script.
 - **Terminals** need the `shells` permission in the lease. The Windows list has no Linux terminals, so the Linux
-  server needs its own.
+  server needs its own. A terminal inside another app, such as VS Code, is not detected, as on Windows; the
+  documentation must say so.
 - **Password fields** are redacted by their accessibility role, never by trusting the app to return bullets. In
   screenshots they are covered; if their position cannot be determined, the screenshot is refused.
-- **Screenshots** show whatever is on top, so the rules apply to every visible window in the picture, not just the
-  target. A denied window in view means refusal. If the target is not in front, it is brought forward first or the
-  screenshot is refused; the wrong window is never returned.
-- **Operator redaction rules** use the same file format. `automationId` matches the ID an app gives
-  the element through accessibility, and many Linux apps give none. For an app covered by an ID rule, elements that
-  hold content (text fields, cells, text) and have no ID are withheld and reported as `unreadable`; buttons and menus
-  stay visible. An ID rule marked `global` would blank most of every app, so the server refuses to start and explains
-  why. `check-redaction-rules` reports both cases. (Call: a rule that loads but never matches would silently remove
-  protection.)
+- **Screenshots** show whatever is on top, so the rules apply to every visible window in the picture, checked before
+  and after it is taken. A denied window in view, or its title, means refusal. If the target is not in front the
+  screenshot is refused and the agent is told to focus the window first; taking a screenshot never changes the desktop,
+  so it stays safe in read-only mode. Apps whose contents cannot be read are listed in `unmaskedProcesses`, as on
+  Windows.
+- **Operator redaction rules** use the same file and match in the same way as on Windows. `automationId` matches the ID
+  an app gives the element through accessibility. Many Linux apps give none, so for an app named in an ID rule, a
+  window in which no element has an ID cannot be read or captured, and the error suggests a name rule. A window with
+  some IDs is matched normally. `check-redaction-rules` warns that ID rules may not match on Linux, and that `global`
+  ID rules protect only apps that supply IDs. (Call: hiding every element without an ID was considered and dropped,
+  because it would blank most of Chrome.)
 
 **Stricter than Windows.** On Windows, accessibility actions such as setting a value need no lease and are not
 checked against the terminal list. On Linux they still need no lease, but they are refused on a terminal unless the
@@ -183,10 +198,12 @@ lease grants `shells`. (Call.)
 
 **Checking the target.** Immediately before input is sent, the server asks Sway which window is focused, or which
 window is under the point, and refuses if it is not the expected one. A drag checks both ends. Overlapping windows are
-resolved in the order Sway draws them. A small gap remains between the check and the
-send. It is confined to the agent's desktop. Pop-up menus are missing from Sway's list, so
-a menu is treated as part of the window that opened it: clicking a menu item is allowed when that window is focused and
-belongs to the same process as the item. A menu that hangs over a different app's window is refused.
+resolved in the order Sway draws them. A small gap remains between the check and the send. It is confined to the
+agent's desktop.
+
+Pop-up menus are missing from Sway's list, so a menu is treated as part of the window that opened it. Clicking a menu
+item is allowed when that window is focused, the item belongs to the same process, and accessibility reports the item
+as showing at that moment. A menu that hangs over a different app's window is refused.
 
 **What the separation does and does not do**
 
@@ -227,12 +244,11 @@ from a screenshot. Text search in screenshots needs OCR and waits for a later st
 Tools left out are not offered to the agent at all. (Call: a missing tool is clearer than one that always fails.)
 
 Element types use the same names as on Windows (`Button`, `Edit`, `MenuItem`), translated from the Linux roles, so
-selectors work the same way. A role with no match is reported as `Custom`, with the original role name included.
+selectors work the same way. A role with no match is reported as `Custom`.
 `automationId` is the app's accessibility ID, or an empty string.
 
 Where a Windows result has a field with no Linux equivalent, it takes the value the Windows contract already uses for
-"absent", so no field changes type. Coordinates are pixels on
-the agent's desktop. The server's own instructions to the agent must say that it operates a separate Linux desktop
+"absent", so no field changes type. Coordinates are pixels on the agent's desktop. The server's own instructions to the agent must say that it operates a separate Linux desktop
 and cannot see the user's open windows.
 
 ## 8. Structure
@@ -241,8 +257,9 @@ and cannot see the user's open windows.
   redaction rules, error codes and log events. Moved from the Windows projects, not copied.
   A text search found no direct Windows calls in most of these files; the plan must confirm it by building. Moves
   must not change Windows behaviour or any namespace. Lists that differ by system (terminals, password managers) are
-  supplied by each server; the rules that use them are shared. The peer reviewer (agy) advised proving Linux in isolation and extracting
-  shared code later. This design shares the safety rules from the start and nothing else, so there is never a second
+  supplied by each server; the rules that use them are shared. The code holding those lists cannot take them from
+  outside today, so it needs a small change with tests proving Windows gets the same answers as before.
+- The peer reviewer (agy) advised proving Linux in isolation and extracting shared code later. This design shares the safety rules from the start and nothing else, so there is never a second
   copy of them. (Call.)
 - **`src/FlaUI.Mcp.Linux`** (`net10.0`, linux-x64): the Linux server, also producing a `flaui-mcp` command.
 - The Windows projects reference the shared one and are otherwise unchanged.
@@ -277,6 +294,7 @@ over password fields, so it must be proven for apps that draw their own title ba
   click, screenshot, and each refusal in section 6. If the CI image cannot run it, it stays a required local check.
 - Typing tests include accented letters and a non-Latin alphabet.
 - Typing and clicking tests repeat at least 20 times, because the failures found in the test were intermittent.
+- A test starts and stops the desktop repeatedly and confirms no processes or folders are left behind.
 - Tests kill the server without warning, with the desktop visible and hidden, and check the rules in section 5.
 - A test confirms the host's windows and focus are unchanged after a run.
 - The existing Windows CI must pass. The Windows Desktop suite cannot run on the owner's Linux machine and must be
@@ -308,6 +326,7 @@ On the owner's machine, from a real agent session:
 
 - `REJECTED`: "process names are cut to 15 characters, so password managers slip past the list." Measured: .NET
   returned `bitwarden-desktop` in full where `/proc/<pid>/comm` showed `bitwarden-deskt`.
+- `REJECTED`: "dismissed menus cannot be detected." Measured: accessibility stops reporting the item as showing.
 - `REJECTED`: "closing the outer window kills the apps." Measured: the app survived (section 4).
 - `DISCARDED-BELOW-FLOOR`: "reconnecting resets the rate limit." The limit is kept in memory
   (`src/FlaUI.Mcp.Core/Interaction/ActionBudget.cs`), so restarting the server resets it on Windows too, and input
