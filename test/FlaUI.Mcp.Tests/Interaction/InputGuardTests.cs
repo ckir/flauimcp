@@ -120,7 +120,7 @@ public class InputGuardTests
     [Fact]
     public void The_guard_uses_the_policy_it_was_given()
     {
-        var policy = new AppPolicy(new AppLists { CredentialStores = ["vault"], Terminals = ["term"] });
+        var policy = new AppPolicy(new AppLists { CredentialStores = ["vault"], Terminals = ["term"], SystemPrompts = [] });
         var (g, sink, _) = Build(ValidLease(), policy: policy);
         Assert.Equal(ToolErrorCode.TargetDenied,
             Assert.Throws<ToolException>(() => g.KeyType("hi", new(nint.Zero, 0, "vault", null))).Code);
@@ -134,7 +134,7 @@ public class InputGuardTests
     [Fact]
     public void A_policy_without_lists_refuses_every_target()
     {
-        var (g, sink, _) = Build(ValidLease(), policy: new AppPolicy(new AppLists { CredentialStores = [], Terminals = [] }));
+        var (g, sink, _) = Build(ValidLease(), policy: new AppPolicy(new AppLists { CredentialStores = [], Terminals = [], SystemPrompts = [] }));
         Assert.Equal(ToolErrorCode.TargetDenied,
             Assert.Throws<ToolException>(() => g.KeyType("hi", new(nint.Zero, 0, "notepad", "Notepad"))).Code);
         Assert.Empty(sink.Calls);

@@ -14,7 +14,9 @@ public sealed record AppLists
 {
     public required IReadOnlyCollection<string> CredentialStores { get; init; }  // cannot be read or operated
     public required IReadOnlyCollection<string> Terminals { get; init; }         // need the shells capability
-    public IReadOnlyCollection<string> SystemPrompts { get; init; } = [];         // can be read, not operated
+    /// <summary>Apps that can be read, not operated. May be empty, and null or empty does not block
+    /// everything, so an empty list must be a deliberate choice.</summary>
+    public required IReadOnlyCollection<string> SystemPrompts { get; init; }
     public IReadOnlyCollection<string> TerminalWindowClasses { get; init; } = []; // need the shells capability
 }
 

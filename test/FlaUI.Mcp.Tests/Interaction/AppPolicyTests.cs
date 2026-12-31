@@ -13,7 +13,7 @@ namespace FlaUI.Mcp.Tests.Interaction;
 public class AppPolicyTests
 {
     private static AppPolicy Policy(string[]? stores, string[]? terminals) =>
-        new(new AppLists { CredentialStores = stores!, Terminals = terminals! });
+        new(new AppLists { CredentialStores = stores!, Terminals = terminals!, SystemPrompts = [] });
 
     public static TheoryData<string[]?, string[]?> MissingRequiredLists => new()
     {
@@ -31,13 +31,25 @@ public class AppPolicyTests
     }
 
     [Fact]
-    public void Optional_lists_may_be_left_out()
+    public void The_window_class_list_may_be_left_out()
     {
         var policy = Policy(["vault"], ["term"]);
         Assert.False(policy.IsReadDenied("notepad"));
         Assert.Equal(ActionVerdict.Allowed, policy.Classify("notepad", "ConsoleWindowClass"));
         Assert.Equal(ActionVerdict.Interlocked, policy.Classify("term", null));
         Assert.Equal(ActionVerdict.Denied, policy.Classify("vault", null));
+    }
+
+    [Fact]
+    public void A_null_prompt_or_window_class_list_counts_as_empty()
+    {
+        var policy = new AppPolicy(new AppLists
+        {
+            CredentialStores = ["vault"], Terminals = ["term"], SystemPrompts = null!, TerminalWindowClasses = null!,
+        });
+        Assert.Equal(ActionVerdict.Allowed, policy.Classify("notepad", "Notepad"));
+        Assert.Equal(ActionVerdict.Denied, policy.Classify("vault", null));
+        Assert.Equal(ActionVerdict.Interlocked, policy.Classify("term", null));
     }
 
     [Fact]
@@ -53,7 +65,7 @@ public class AppPolicyTests
     public void Changing_a_supplied_list_later_changes_nothing()
     {
         var stores = new List<string> { "vault" };
-        var policy = new AppPolicy(new AppLists { CredentialStores = stores, Terminals = ["term"] });
+        var policy = new AppPolicy(new AppLists { CredentialStores = stores, Terminals = ["term"], SystemPrompts = [] });
         stores.Clear();
         Assert.True(policy.IsReadDenied("vault"));
         Assert.False(policy.IsReadDenied("notepad"));
