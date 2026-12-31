@@ -1,6 +1,6 @@
 # Linux support, step 1: the agent's own desktop - design
 
-**Status:** draft for owner approval. **Date:** 2026-12-31. **Base:** `2f1cb44`.
+**Status:** approved by the owner 2026-12-31. **Date:** 2026-12-31. **Base:** `2f1cb44`.
 
 "Owner" marks a decision the owner made. "Call" marks a choice made while writing this, open to correction.
 
