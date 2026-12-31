@@ -35,7 +35,7 @@ public class TrayDesktopTests
             Windows = new WindowManager(Dispatcher);
             var env = new Win32PlatformEnvironment();
             var guard = new InputGuard(new Win32SyntheticInput(env), env, new FileLeaseProvider(), new ActionBudget(),
-                new InputAudit(TextWriter.Null), System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value, false, false);
+                new InputAudit(TextWriter.Null), WindowsAppPolicy.Instance, System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value, false, false);
             Tray = new TrayManager(Windows, Dispatcher, guard, env, SensitivityClassifier.OsOnly);
             Tools = new TrayTools(Tray, new ServerOptions(ReadOnly: false, AllowElevation: false));
         }

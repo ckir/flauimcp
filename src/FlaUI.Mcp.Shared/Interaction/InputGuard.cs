@@ -22,6 +22,7 @@ public sealed class InputGuard
     private readonly ILeaseProvider _leases;
     private readonly ActionBudget _budget;
     private readonly InputAudit _audit;
+    private readonly AppPolicy _policy;
     private readonly string _currentSid;
     private readonly bool _isElevated;
     private readonly bool _allowElevation;
@@ -29,9 +30,11 @@ public sealed class InputGuard
     private readonly ILogger? _log;
 
     public InputGuard(ISyntheticInput sink, IPlatformEnvironment env, ILeaseProvider leases,
-        ActionBudget budget, InputAudit audit, string currentSid, bool isElevated, bool allowElevation,
+        ActionBudget budget, InputAudit audit, AppPolicy policy, string currentSid, bool isElevated, bool allowElevation,
         Func<DateTime>? clock = null, ILogger<InputGuard>? logger = null)
     {
+        ArgumentNullException.ThrowIfNull(policy);
+        _policy = policy;
         _sink = sink; _env = env; _leases = leases; _budget = budget; _audit = audit;
         _currentSid = currentSid; _isElevated = isElevated; _allowElevation = allowElevation;
         _clock = clock ?? (() => DateTime.UtcNow);
@@ -86,9 +89,9 @@ public sealed class InputGuard
     }
 
     // was: CheckTarget(ActionTarget target, InputLease lease) — now lease-agnostic; caller resolves the cap.
-    private static void CheckTarget(ActionTarget target, bool hasShellsCap)
+    private void CheckTarget(ActionTarget target, bool hasShellsCap)
     {
-        var verdict = ActionPolicy.Classify(target.ProcessName, target.WindowClass);
+        var verdict = _policy.Classify(target.ProcessName, target.WindowClass);
         if (verdict == ActionVerdict.Denied)
             throw new ToolException(ToolErrorCode.TargetDenied,
                 $"Synthetic input into '{target.ProcessName}' is refused (UAC/secure-desktop/credential store).",

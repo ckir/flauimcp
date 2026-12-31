@@ -41,7 +41,7 @@ public class TrayRightClickTests
             Windows = new WindowManager(Dispatcher);
             var env = new Win32PlatformEnvironment();
             var guard = new InputGuard(new Win32SyntheticInput(env), env, new FileLeaseProvider(), new ActionBudget(),
-                new InputAudit(TextWriter.Null), System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value, false, false);
+                new InputAudit(TextWriter.Null), WindowsAppPolicy.Instance, System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value, false, false);
             Tools = new TrayTools(new TrayManager(Windows, Dispatcher, guard, env, SensitivityClassifier.OsOnly),
                 new ServerOptions(ReadOnly: false, AllowElevation: false));
         }

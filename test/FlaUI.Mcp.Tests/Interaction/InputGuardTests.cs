@@ -18,13 +18,13 @@ public class InputGuardTests
     private static DateTime Now => new(2030, 1, 1, 0, 0, 30, DateTimeKind.Utc);
 
     private static (InputGuard guard, RecordingSyntheticInput sink, FakePlatformEnvironment env) Build(
-        InputLease? lease, bool elevated = false, bool allowElevation = false)
+        InputLease? lease, bool elevated = false, bool allowElevation = false, AppPolicy? policy = null)
     {
         var env = new FakePlatformEnvironment { CanDeliver = true, ForegroundRoot = nint.Zero };
         var sink = new RecordingSyntheticInput(env);   // targets below use Root=nint.Zero, so re-verify matches
         var leaseProv = new StubLeaseProvider(lease, default);
         var guard = new InputGuard(sink, env, leaseProv,
-            new ActionBudget(60, 60), new InputAudit(TextWriter.Null),
+            new ActionBudget(60, 60), new InputAudit(TextWriter.Null), policy ?? TestAppPolicy.Instance,
             currentSid: Sid, isElevated: elevated, allowElevation: allowElevation, clock: () => Now);
         return (guard, sink, env);
     }
@@ -117,6 +117,38 @@ public class InputGuardTests
         Assert.Empty(sink.Calls);
     }
 
+    [Fact]
+    public void The_guard_uses_the_policy_it_was_given()
+    {
+        var policy = new AppPolicy(new AppLists { CredentialStores = ["vault"], Terminals = ["term"] });
+        var (g, sink, _) = Build(ValidLease(), policy: policy);
+        Assert.Equal(ToolErrorCode.TargetDenied,
+            Assert.Throws<ToolException>(() => g.KeyType("hi", new(nint.Zero, 0, "vault", null))).Code);
+        Assert.Equal(ToolErrorCode.SinkInterlocked,
+            Assert.Throws<ToolException>(() => g.KeyType("hi", new(nint.Zero, 0, "term", null))).Code);
+        Assert.Empty(sink.Calls);
+        g.KeyType("hi", new(nint.Zero, 0, "consent", null));   // not on this policy's lists
+        Assert.Single(sink.Calls);
+    }
+
+    [Fact]
+    public void A_policy_without_lists_refuses_every_target()
+    {
+        var (g, sink, _) = Build(ValidLease(), policy: new AppPolicy(new AppLists { CredentialStores = [], Terminals = [] }));
+        Assert.Equal(ToolErrorCode.TargetDenied,
+            Assert.Throws<ToolException>(() => g.KeyType("hi", new(nint.Zero, 0, "notepad", "Notepad"))).Code);
+        Assert.Empty(sink.Calls);
+    }
+
+    [Fact]
+    public void A_guard_cannot_be_built_without_a_policy()
+    {
+        var env = new FakePlatformEnvironment();
+        Assert.Throws<ArgumentNullException>(() => new InputGuard(new RecordingSyntheticInput(env), env,
+            new StubLeaseProvider(null, default), new ActionBudget(60, 60), new InputAudit(TextWriter.Null),
+            policy: null!, currentSid: Sid, isElevated: false, allowElevation: false));
+    }
+
     private static (InputGuard guard, RecordingSyntheticInput sink, System.IO.StringWriter audit) BuildWithAudit(
         InputLease? lease, DateTime leaseWrite = default, ActionBudget? budget = null)
     {
@@ -125,7 +157,7 @@ public class InputGuardTests
         var leaseProv = new StubLeaseProvider(lease, leaseWrite);
         var audit = new System.IO.StringWriter();
         var guard = new InputGuard(sink, env, leaseProv,
-            budget ?? new ActionBudget(60, 60), new InputAudit(audit),
+            budget ?? new ActionBudget(60, 60), new InputAudit(audit), TestAppPolicy.Instance,
             currentSid: Sid, isElevated: false, allowElevation: false, clock: () => Now);
         return (guard, sink, audit);
     }

@@ -27,7 +27,7 @@ public class InputToolsTests
         var sink = new Win32SyntheticInput(env);
         var leases = new FileLeaseProvider();
         var sid = System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value;
-        var guard = new InputGuard(sink, env, leases, new ActionBudget(), new InputAudit(System.IO.TextWriter.Null),
+        var guard = new InputGuard(sink, env, leases, new ActionBudget(), new InputAudit(System.IO.TextWriter.Null), WindowsAppPolicy.Instance,
             currentSid: sid, isElevated: false, allowElevation: false);
         return new InputTools(perception, mgr, new ServerOptions(ReadOnly: false, AllowElevation: false), guard, env);
     }

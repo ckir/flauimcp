@@ -24,7 +24,7 @@ public class InputDecisionLoggingTests
         var env = new FakePlatformEnvironment { CanDeliver = true, ForegroundRoot = nint.Zero };
         var log = new CapturingLogger<InputGuard>();
         var guard = new InputGuard(new RecordingSyntheticInput(env), env, new LeaseStub(lease),
-            new ActionBudget(60, 60), new InputAudit(TextWriter.Null),
+            new ActionBudget(60, 60), new InputAudit(TextWriter.Null), TestAppPolicy.Instance,
             currentSid: Sid, isElevated: false, allowElevation: false, clock: () => Now, logger: log);
         return (guard, log);
     }

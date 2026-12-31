@@ -185,6 +185,7 @@ builder.Services.AddSingleton(sp =>
         sp.GetRequiredService<ILeaseProvider>(),
         sp.GetRequiredService<ActionBudget>(),
         sp.GetRequiredService<InputAudit>(),
+        WindowsAppPolicy.Instance,
         currentSid: CurrentUserSid(),
         isElevated: ElevationGuard.IsElevated(),
         allowElevation: opts.AllowElevation,
