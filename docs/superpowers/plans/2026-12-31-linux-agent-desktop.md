@@ -16,7 +16,7 @@ Stages 0 and 1 can start now. Each later stage gets exact files, names and tests
 ## Stage 1: share the safety rules
 - Create `src/FlaUI.Mcp.Shared` (`net10.0`). Move the lease, rate limit, audit, input checks, app policy, redaction rules, error codes and log events out of `FlaUI.Mcp.Core`, keeping their namespaces.
 - First write tests that record today's Windows answers for `ActionPolicy` and `PerceptionPolicy`. Then let each server supply its own app lists.
-- Update the two tests that scan source folders, `RefusalSurfaceSweepTests` and `RedactionSurfaceInventoryTests`, so they still cover the moved files.
+- Detailed tasks: `2026-12-31-linux-stage1-shared-rules.md`. The tests that scan source folders need no change (rehearsed 2026-12-31).
 - Done when: everything builds on Linux with `-p:EnableWindowsTargeting=true`, shared tests pass on Linux, and Windows CI passes.
 
 ## Stage 2: the desktop itself
