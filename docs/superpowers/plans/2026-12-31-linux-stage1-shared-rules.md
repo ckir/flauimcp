@@ -372,6 +372,7 @@ In `InputGuardTests.cs`, give `Build` a last parameter `AppPolicy? policy = null
 ### Task 4: Run the shared tests on Linux
 
 **Files:**
+- Modify first (Step 0): `src/FlaUI.Mcp.Shared/Interaction/AppPolicy.cs`, `AppPolicyTests.cs`, `InputGuardTests.cs`
 - Create: `test/FlaUI.Mcp.Shared.Tests/FlaUI.Mcp.Shared.Tests.csproj`, `test/FlaUI.Mcp.Shared.Tests/TestParallelization.cs`
 - Move unchanged: `src/FlaUI.Mcp.Core/Interaction/InputReverify.cs` to `src/FlaUI.Mcp.Shared/Interaction/`
 - Move unchanged from `test/FlaUI.Mcp.Tests/` to the same subfolder of `test/FlaUI.Mcp.Shared.Tests/`:
@@ -380,13 +381,31 @@ In `InputGuardTests.cs`, give `Build` a last parameter `AppPolicy? policy = null
   - `Logging/`: `CapturingLogger.cs`, `InputDecisionLoggingTests.cs`, `LogEventTests.cs`
   - `Perception/`: `RedactionRuleLoaderTests.cs`, `SensitivityClassifierTests.cs`
 - Modify: `test/FlaUI.Mcp.Tests/FlaUI.Mcp.Tests.csproj`, `FlaUI.Mcp.slnx`, `.github/workflows/ci.yml`, `Directory.Build.props` (comment only)
+- Modify, comments only: `src/FlaUI.Mcp.Core/Perception/PerceptionManager.cs`, `src/FlaUI.Mcp.Core/Windows/WindowManager.cs`, `src/FlaUI.Mcp.Server/Logging/CallSensitivity.cs`
 
 **Interfaces:**
 - Produces: `dotnet test test/FlaUI.Mcp.Shared.Tests -c Release` works on plain Ubuntu. Moved files keep their `FlaUI.Mcp.Tests.*` namespaces, so test names do not change.
 
+- [ ] **Step 0: Make the system prompt list mandatory** (from the Task 3 review), as its own commit `feat(policy): require the system prompt list`. In `src/FlaUI.Mcp.Shared/Interaction/AppPolicy.cs`, `SystemPrompts` becomes `public required IReadOnlyCollection<string> SystemPrompts { get; init; }` with no default. It may be empty, and null or empty does not block everything; its comment says an empty list must be a deliberate choice. In `AppPolicyTests.cs` and `InputGuardTests.cs`, every `new AppLists` that lacks it gets `SystemPrompts = []`. Rename the test `Optional_lists_may_be_left_out` to `The_window_class_list_may_be_left_out`, and add to `AppPolicyTests.cs`:
+
+```csharp
+    [Fact]
+    public void A_null_prompt_or_window_class_list_counts_as_empty()
+    {
+        var policy = new AppPolicy(new AppLists
+        {
+            CredentialStores = ["vault"], Terminals = ["term"], SystemPrompts = null!, TerminalWindowClasses = null!,
+        });
+        Assert.Equal(ActionVerdict.Allowed, policy.Classify("notepad", "Notepad"));
+        Assert.Equal(ActionVerdict.Denied, policy.Classify("vault", null));
+        Assert.Equal(ActionVerdict.Interlocked, policy.Classify("term", null));
+    }
+```
+
 - [ ] **Step 1: Create the test project**: `net10.0`; the same test package versions as `FlaUI.Mcp.Tests.csproj` except `Microsoft.CodeAnalysis.CSharp` and `Xunit.SkippableFact`; the global `Xunit` using; a reference to `FlaUI.Mcp.Shared` only. `TestParallelization.cs` has the licence header and `[assembly: Xunit.CollectionBehavior(DisableTestParallelization = true)]`, because some tests set environment variables.
 - [ ] **Step 2: Move the files** with `git mv`. If one does not compile against `FlaUI.Mcp.Shared` alone, STOP and report it.
 - [ ] **Step 3: Wire it up.** `FlaUI.Mcp.Tests.csproj` references the new project, for the shared fakes. `FlaUI.Mcp.slnx` lists it under `/test/`. The comment in `Directory.Build.props` that says "all FOUR projects in FlaUI.Mcp.slnx (Core, Server, TestApp, Tests)" becomes "every project in FlaUI.Mcp.slnx".
+  Also correct three comments that still describe the old `PerceptionPolicy.cs`, without line numbers: `PerceptionManager.cs:1358` (the check is `AppPolicy.IsReadDenied`), `CallSensitivity.cs:30-31` (`AppPolicy.IsReadDenied`), `WindowManager.cs:424` (`WindowsAppPolicy`'s credential store list).
 - [ ] **Step 4: Add the CI job** after `unit`:
 
 ```yaml
@@ -402,5 +421,5 @@ In `InputGuardTests.cs`, give `Build` a last parameter `AppPolicy? policy = null
         run: dotnet test test/FlaUI.Mcp.Shared.Tests -c Release
 ```
 
-- [ ] **Step 5: Check.** The new project passes with plain `dotnet test`. No test is lost and none runs twice: Windows-project tests plus shared tests equal the Task 3 total, with every remaining result unchanged.
+- [ ] **Step 5: Check.** The new project passes with plain `dotnet test`. No test is lost and none runs twice: Windows-project tests plus shared tests equal the Step 0 total, with every remaining result unchanged.
 - [ ] **Step 6: Commit** `test: run the shared safety rules on Linux`
