@@ -16,7 +16,9 @@ All notable changes to this project are documented here. This project adheres to
   - A pattern that contains only spaces.
   - A `processName` that ends in `.exe`, or contains a folder or a wildcard. Write `app`, not `app.exe`,
     `C:\Tools\app` or `app*`.
-  - A file that is not saved as UTF-8 (or UTF-16) and contains letters such as `é`. Save it as UTF-8.
+  - A file in an older encoding that contains letters such as `é`. Save it as UTF-8.
+
+  If the server refuses to start, the reason is in `%LOCALAPPDATA%\flaui-mcp\startup-errors.log`.
 
 ### Fixed
 
@@ -31,6 +33,9 @@ All notable changes to this project are documented here. This project adheres to
 - **Messages about a redaction rules file name the rule and the setting to correct**, including a value of the wrong
   type, a missing `version` and an invalid pattern. A file held open by another program no longer crashes
   `check-redaction-rules`.
+- **A malformed key chord is refused instead of guessed.** `Ctrl++S`, `S+`, `F 5` and `F05` used to press a key; they now
+  return `InvalidArguments`, as documented.
+- **A refused paste, and any input refused while the overlay is on, now appears in the server log** as `input.decision`.
 - **A damaged lease file with a repeated key now reads as locked.** It used to cause an unexpected error; input was
   blocked either way.
 

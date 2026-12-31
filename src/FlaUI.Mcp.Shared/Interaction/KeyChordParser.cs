@@ -6,6 +6,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using FlaUI.Mcp.Core.Errors;
 
 namespace FlaUI.Mcp.Core.Interaction;
@@ -38,8 +39,7 @@ public static class KeyChordParser
     public static ParsedChord Parse(string? chord)
     {
         if (string.IsNullOrWhiteSpace(chord)) throw Bad(chord ?? "");
-        var tokens = chord.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (tokens.Length == 0) throw Bad(chord);
+        var tokens = chord.Split('+', StringSplitOptions.TrimEntries); // an empty part is refused below
 
         var mods = new List<ushort>();
         for (int i = 0; i < tokens.Length - 1; i++) // every token except the last must be a modifier
@@ -62,7 +62,7 @@ public static class KeyChordParser
         var vks = new List<ushort>(tokens.Count);
         foreach (var token in tokens)
         {
-            if (!Modifiers.TryGetValue(token, out var vk))
+            if (token is null || !Modifiers.TryGetValue(token, out var vk))
                 throw new ToolException(ToolErrorCode.InvalidArguments,
                     $"Unrecognized modifier '{token}'.", "use Ctrl|Alt|Shift|Win (case-insensitive)");
             if (vks.Contains(vk))
@@ -75,6 +75,7 @@ public static class KeyChordParser
 
     private static ushort? ResolveKey(string token)
     {
+        if (token.Length == 0) return null;
         if (Modifiers.ContainsKey(token)) return null; // a bare modifier is not a key
         if (NamedKeys.TryGetValue(token, out var nk)) return nk;
         if (token.Length == 1)
@@ -84,7 +85,8 @@ public static class KeyChordParser
             if (ch is >= '0' and <= '9') return (ushort)ch;       // VK_0..VK_9 == '0'..'9'
             return null;
         }
-        if ((token[0] is 'F' or 'f') && int.TryParse(token.AsSpan(1), out var n) && n is >= 1 and <= 24)
+        if ((token[0] is 'F' or 'f') && token[1] != '0' &&
+            int.TryParse(token.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n is >= 1 and <= 24)
             return (ushort)(0x70 + (n - 1));                       // VK_F1 == 0x70
         return null;
     }

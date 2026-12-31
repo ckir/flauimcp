@@ -40,6 +40,24 @@ public class InputDecisionLoggingTests
         Assert.Equal("type", ev.Fields.Single(f => f.Key == "action").Value);
     }
 
+    /// The overlay and paste check first, and a refusal there means Authorize never runs.
+    [Fact]
+    public void A_preflight_refusal_logs_the_decision_and_a_pass_logs_nothing()
+    {
+        var target = new ActionTarget(nint.Zero, 0, "notepad", "Notepad");
+        var (refused, log) = Build(null);
+        Assert.Throws<ToolException>(() => refused.PreflightInput(target, "paste"));
+        var ev = log.Inner.Single("input.decision");
+        Assert.False((bool)ev.Fields.Single(f => f.Key == "allowed").Value!);
+        Assert.Equal("InputNotLeased", ev.Fields.Single(f => f.Key == "code").Value);
+        Assert.Equal("paste", ev.Fields.Single(f => f.Key == "action").Value);
+
+        var (allowed, quiet) = Build(new InputLease(new DateTime(2030, 1, 1, 0, 1, 0, DateTimeKind.Utc), Sid, Array.Empty<string>()));
+        allowed.PreflightInput(target, "paste");
+        allowed.KeyType("hi", target);
+        quiet.Inner.Single("input.decision"); // only the one from KeyType
+    }
+
     [Fact]
     public void An_allowed_input_logs_the_remaining_budget()
     {

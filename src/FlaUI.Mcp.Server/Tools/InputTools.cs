@@ -209,7 +209,7 @@ public sealed class InputTools
             var fgReply = ForegroundGateReply(target, window);
             if (fgReply is not null) return fgReply;
 
-            await PreviewSyntheticAsync(target, ElementRect(target));
+            await PreviewSyntheticAsync(target, ElementRect(target), "type");
             await Task.Run(() => _guard.KeyType(text ?? string.Empty, target, interKeyDelayMs));
 
             if (!verify)
@@ -317,7 +317,7 @@ public sealed class InputTools
             return await _p.RunOnRefForInputAsync(_win, _ref!, cb, _timeout);
         }
 
-        public void Preflight(ActionTarget target) => _g.PreflightInput(target);
+        public void Preflight(ActionTarget target) => _g.PreflightInput(target, "paste");
         public Task PreviewAsync(OverlayRect rect) =>
             // Deny-list already ran in Preflight (called just before this); the clipboard is not yet borrowed.
             // Just show — GdiActionOverlay swallows any failure (INV-OV-4) and no-ops a degenerate/disabled rect.
@@ -387,7 +387,7 @@ public sealed class InputTools
                 if (fgReply is not null) return fgReply;
             }
 
-            await PreviewSyntheticAsync(target, ElementRect(target));
+            await PreviewSyntheticAsync(target, ElementRect(target), "key");
             await Task.Run(() => _guard.KeyChord(modNames, keyToken, target));
             return resolved is null
                 ? ToolResponse.Ok(new { ok = true, pathUsed = "synthetic" })
@@ -456,7 +456,7 @@ public sealed class InputTools
             {
                 (target, px, py) = await _perception.RunOnRefForInputAsync(new WindowHandle(window), @ref!, cb, timeoutMs);
             }
-            await PreviewSyntheticAsync(target, Crosshair(px, py));
+            await PreviewSyntheticAsync(target, Crosshair(px, py), "click");
             await Task.Run(() => _guard.MouseClick(px, py, button, count, clickModifiers, target));
             return resolved is null
                 ? ToolResponse.Ok(new { ok = true, pathUsed = "synthetic" })
@@ -476,7 +476,7 @@ public sealed class InputTools
             var (px, py) = await ResolveWindowPctAsync(window, xPct, yPct, timeoutMs);
             var pt = _env.HitTestRoot(px, py);
             var target = new ActionTarget(pt.Root, 0, pt.ProcessName, pt.WindowClass);
-            await PreviewSyntheticAsync(target, Crosshair(px, py));
+            await PreviewSyntheticAsync(target, Crosshair(px, py), "click");
             await Task.Run(() => _guard.MouseClick(px, py, button, count, System.Array.Empty<string>(), target));
             return ToolResponse.Ok(new { ok = true, pathUsed = "coordinate" });
         });
@@ -499,7 +499,7 @@ public sealed class InputTools
             var ePt = _env.HitTestRoot(ex, ey);
             var startTarget = new ActionTarget(sPt.Root, 0, sPt.ProcessName, sPt.WindowClass);
             var endTarget = new ActionTarget(ePt.Root, 0, ePt.ProcessName, ePt.WindowClass);
-            await PreviewSyntheticAsync(startTarget, Crosshair(sx, sy));
+            await PreviewSyntheticAsync(startTarget, Crosshair(sx, sy), "drag");
             await Task.Run(() => _guard.MouseDrag(sx, sy, ex, ey, button, startTarget, endTarget));
             return ToolResponse.Ok(new { ok = true, pathUsed = "coordinate" });
         });
@@ -525,10 +525,10 @@ public sealed class InputTools
     // preflight gate FIRST so a refused act flashes nothing (INV-OV-5), then show+delay off the STA. No-op
     // (and no preflight) when the overlay is off or the rect is degenerate — the effect's own Authorize
     // still gates the action, so behavior is byte-identical when disabled (INV-OV-1).
-    private async Task PreviewSyntheticAsync(ActionTarget target, OverlayRect rect)
+    private async Task PreviewSyntheticAsync(ActionTarget target, OverlayRect rect, string action)
     {
         if (!_overlay.Enabled || rect.IsDegenerate) return;
-        _guard.PreflightInput(target);         // throws on refusal -> no flash, effect never runs
+        _guard.PreflightInput(target, action);       // throws on refusal -> no flash, effect never runs
         await _overlay.PreviewAsync(rect);
     }
 

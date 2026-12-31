@@ -205,7 +205,7 @@ Start the server with `--redaction-rules <path>`. Omit the flag and the feature 
 - **Only the settings above are allowed**, spelled exactly as shown. An unknown one, including a `"comment"` or `"$schema"`, is rejected, and so is a setting written twice.
 - `rules` is required. Write `"rules": []` if you want no rules.
 - An empty pattern counts as not set; a pattern of only spaces is rejected.
-- An invalid file **refuses server startup** rather than starting unprotected. Save it as UTF-8; a file in an older encoding that contains letters such as `é` is rejected. A file saved from Notepad with a UTF-8 BOM loads fine.
+- An invalid file **refuses server startup** rather than starting unprotected. Your client may only show that the server stopped; the reason is in `%LOCALAPPDATA%\flaui-mcp\startup-errors.log`. Save it as UTF-8; a file in an older encoding that contains letters such as `é` is rejected. A file saved from Notepad with a UTF-8 BOM loads fine.
 
 ⚠ **Rule names reach the agent.** A redacted element reports `redactedBy: "rule:<name>"`, so the name itself is a disclosure. Name a rule for what it protects, not for the secret — `acme-prod-vault` is a poor rule name; `vault-field` is fine.
 

@@ -145,7 +145,7 @@ public static class RedactionRuleFile
         if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("version", out var v)
             && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var number) && number != SupportedVersion)
             throw new RedactionConfigException(
-                $"Unsupported redaction rule file version {number} (this build supports {SupportedVersion}).");
+                $"{where}: unsupported redaction rule file version {number} (this build supports {SupportedVersion}).");
 
         var file = ReadSettings(root, where, "version", "rules");
         if (!file.TryGetValue("version", out var version) || version.ValueKind == JsonValueKind.Null)
@@ -160,8 +160,8 @@ public static class RedactionRuleFile
         int count = rules.GetArrayLength();
         if (count > MaxRules)
             throw new RedactionConfigException(
-                $"{count} rules exceeds the maximum of {MaxRules}. More than {MaxRules} rules is a policy " +
-                "problem, not a configuration problem.");
+                $"{where}: {count} rules exceeds the maximum of {MaxRules}. Combine or remove rules: more than {MaxRules} " +
+                "is a policy problem, not a configuration problem.");
 
         var names = new HashSet<string>(StringComparer.Ordinal);
         var built = new List<RedactionRule>(count);
@@ -230,7 +230,8 @@ public static class RedactionRuleFile
                 var meant = known.FirstOrDefault(k => string.Equals(k, setting.Name, StringComparison.OrdinalIgnoreCase));
                 throw new RedactionConfigException(
                     $"{where}: unknown setting '{setting.Name}'. " +
-                    (meant is not null ? $"Did you mean '{meant}'?" : $"Remove it, or use one of: {string.Join(", ", known)}."));
+                    (meant is not null && obj.TryGetProperty(meant, out _) ? $"'{meant}' is already set, so remove this one."
+                     : meant is not null ? $"Did you mean '{meant}'?" : $"Remove it, or use one of: {string.Join(", ", known)}."));
             }
             if (!settings.TryAdd(setting.Name, setting.Value))
                 throw new RedactionConfigException($"{where}: '{setting.Name}' is set more than once. Keep only one.");
@@ -264,6 +265,6 @@ public static class RedactionRuleFile
         return !string.IsNullOrWhiteSpace(pattern)
             ? pattern
             : throw new RedactionConfigException(
-                $"{where}: '{key}' contains only spaces or tabs. Write a pattern or remove the setting.");
+                $"{where}: '{key}' is blank. Write a pattern or remove the setting.");
     }
 }

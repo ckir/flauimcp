@@ -227,7 +227,7 @@ public class CheckRedactionRulesCliTests : IDisposable
 
     [Theory]
     [MemberData(nameof(AllExitPathCases))]
-    public void Every_exit_path_emits_the_banner(string scenario)
+    public void Every_exit_path_after_reading_the_file_emits_the_banner(string scenario)
     {
         var instances = NewInstancesDir();
         string rules;

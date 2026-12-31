@@ -45,9 +45,49 @@ public class KeyChordParserTests
     [InlineData("Nope")]             // unknown key token
     [InlineData("Ctrl+Ctrl+A")]      // duplicate modifier as key slot
     [InlineData("A+B")]              // two keys
+    [InlineData("Ctrl++S")]          // an empty part in the middle, start or end
+    [InlineData("+S")]
+    [InlineData("S+")]
+    [InlineData("Ctrl++")]
+    [InlineData("+")]
+    [InlineData("F 5")]              // function keys are F1 to F24, written exactly
+    [InlineData("F05")]
+    [InlineData("F+5")]
+    [InlineData("F0")]
+    [InlineData("F25")]
     public void Rejects_bad_grammar_with_InvalidArguments(string chord)
     {
         var ex = Assert.Throws<ToolException>(() => KeyChordParser.Parse(chord));
         Assert.Equal(ToolErrorCode.InvalidArguments, ex.Code);
     }
+
+    [Theory]
+    [InlineData("F1", (ushort)0x70)]
+    [InlineData("f10", (ushort)0x79)]
+    [InlineData("F24", (ushort)0x87)]
+    [InlineData(" Ctrl + F2 ", (ushort)0x71)]
+    public void Parses_function_keys(string chord, ushort expectedVk)
+        => Assert.Equal(expectedVk, KeyChordParser.Parse(chord).KeyVk);
+
+    [Fact]
+    public void MapModifiers_maps_every_modifier_case_insensitively()
+        => Assert.Equal(new ushort[] { 0x11, 0x12, 0x10, 0x5B }, KeyChordParser.MapModifiers(new[] { "ctrl", "ALT", "Shift", "Win" }));
+
+    [Fact]
+    public void MapModifiers_accepts_none()
+    {
+        Assert.Empty(KeyChordParser.MapModifiers(null));
+        Assert.Empty(KeyChordParser.MapModifiers(System.Array.Empty<string>()));
+    }
+
+    public static TheoryData<string?[]> BadModifierLists => new()
+    {
+        new[] { "Ctrl", null }, new[] { "" }, new[] { "Meta" }, new[] { "Ctrl", "ctrl" },
+    };
+
+    [Theory]
+    [MemberData(nameof(BadModifierLists))]
+    public void MapModifiers_rejects_unknown_missing_or_repeated_ones(string?[] tokens)
+        => Assert.Equal(ToolErrorCode.InvalidArguments,
+            Assert.Throws<ToolException>(() => KeyChordParser.MapModifiers(tokens!)).Code);
 }

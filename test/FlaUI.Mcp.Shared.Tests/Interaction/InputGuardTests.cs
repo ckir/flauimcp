@@ -290,7 +290,7 @@ public class InputGuardTests
     {
         var (g, _, _) = Build(lease: null);
         var target = new ActionTarget(nint.Zero, 0, "notepad", "Notepad");
-        var ex = Assert.Throws<ToolException>(() => g.PreflightInput(target));
+        var ex = Assert.Throws<ToolException>(() => g.PreflightInput(target, "click"));
         Assert.Equal(ToolErrorCode.InputNotLeased, ex.Code);
     }
 
@@ -299,7 +299,7 @@ public class InputGuardTests
     {
         var (g, _, _) = Build(ValidLease());
         var denied = new ActionTarget(nint.Zero, 0, "consent", "Credential");
-        var ex = Assert.Throws<ToolException>(() => g.PreflightInput(denied));
+        var ex = Assert.Throws<ToolException>(() => g.PreflightInput(denied, "click"));
         Assert.Equal(ToolErrorCode.TargetDenied, ex.Code);
     }
 
@@ -309,7 +309,7 @@ public class InputGuardTests
         var budget = new ActionBudget(maxPerWindow: 1, windowSeconds: 60);
         var (g, _, _) = BuildWithAudit(ValidLease(), budget: budget);
         var target = new ActionTarget(nint.Zero, 0, "notepad", "Notepad");
-        g.PreflightInput(target);                          // passes all gates
+        g.PreflightInput(target, "click");                          // passes all gates
         Assert.True(budget.HasFreeSlot(nint.Zero, Now, default));   // slot NOT spent (same window root + same clock); leaseWrite matches BuildWithAudit's default StubLeaseProvider write-time
     }
 
@@ -327,8 +327,8 @@ public class InputGuardTests
     public void PreflightInput_refuses_an_elevated_server_unless_it_opted_in()
     {
         var (g, _, _) = Build(ValidLease(), elevated: true);
-        Assert.Equal(ToolErrorCode.AccessDeniedIntegrity, Assert.Throws<ToolException>(() => g.PreflightInput(Notepad)).Code);
-        Build(ValidLease(), elevated: true, allowElevation: true).guard.PreflightInput(Notepad);
+        Assert.Equal(ToolErrorCode.AccessDeniedIntegrity, Assert.Throws<ToolException>(() => g.PreflightInput(Notepad, "click")).Code);
+        Build(ValidLease(), elevated: true, allowElevation: true).guard.PreflightInput(Notepad, "click");
     }
 
     [Fact]
@@ -336,7 +336,7 @@ public class InputGuardTests
     {
         var (g, _, env) = Build(ValidLease());
         env.CanDeliver = false;
-        Assert.Equal(ToolErrorCode.InputDesktopUnavailable, Assert.Throws<ToolException>(() => g.PreflightInput(Notepad)).Code);
+        Assert.Equal(ToolErrorCode.InputDesktopUnavailable, Assert.Throws<ToolException>(() => g.PreflightInput(Notepad, "click")).Code);
     }
 
     [Fact]
@@ -344,15 +344,15 @@ public class InputGuardTests
     {
         var (g, _, _) = Build(ValidLease());
         for (int i = 0; i < 60; i++) g.KeyType("x", Notepad);
-        Assert.Equal(ToolErrorCode.InputBudgetExceeded, Assert.Throws<ToolException>(() => g.PreflightInput(Notepad)).Code);
+        Assert.Equal(ToolErrorCode.InputBudgetExceeded, Assert.Throws<ToolException>(() => g.PreflightInput(Notepad, "click")).Code);
     }
 
     [Fact]
     public void PreflightInput_into_a_terminal_needs_the_shells_cap()
     {
         var (g, _, _) = Build(ValidLease());
-        Assert.Equal(ToolErrorCode.SinkInterlocked, Assert.Throws<ToolException>(() => g.PreflightInput(Terminal)).Code);
-        Build(ValidLease(caps: new[] { "shells" })).guard.PreflightInput(Terminal);
+        Assert.Equal(ToolErrorCode.SinkInterlocked, Assert.Throws<ToolException>(() => g.PreflightInput(Terminal, "click")).Code);
+        Build(ValidLease(caps: new[] { "shells" })).guard.PreflightInput(Terminal, "click");
     }
 
     [Fact]

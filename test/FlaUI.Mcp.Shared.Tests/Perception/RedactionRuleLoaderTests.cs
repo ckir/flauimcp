@@ -366,6 +366,28 @@ public class RedactionRuleLoaderTests : IDisposable
         Assert.Contains("64", Rejects(Write($$"""{ "version": 1, "rules": [ {{items}} ] }""")).Message, StringComparison.Ordinal);
     }
 
+    /// The dry run prints only the message, so a refusal of the file as a whole must name the file.
+    [Fact]
+    public void A_refusal_of_the_whole_file_names_the_file()
+    {
+        var many = string.Join(",", Enumerable.Repeat("{}", RedactionRuleFile.MaxRules + 1));
+        foreach (var json in new[] { "[]", """{ "version": 2, "rules": [] }""", """{ "version": 1 }""",
+                                     $$"""{ "version": 1, "rules": [ {{many}} ] }""" })
+        {
+            var p = Write(json);
+            Assert.Contains(p, Rejects(p).Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact] public void A_wrongly_cased_repeat_of_a_setting_is_not_answered_with_its_right_spelling()
+    {
+        var message = Rejects(Write("""
+        { "version": 1, "rules": [ { "name": "r", "Name": "y", "processName": "a", "automationId": "x" } ] }
+        """)).Message;
+        Assert.Contains("'name' is already set", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("Did you mean", message, StringComparison.Ordinal);
+    }
+
     /// Startup reads the rule file ONCE and both hashes and parses those same bytes, so parsing moved off
     /// File.ReadAllText onto a byte overload. ReadAllText detected a BOM; System.Text.Json REJECTS a
     /// leading BOM outright. Without BOM-detecting decode, every BOM'd rule file — what Notepad and many
@@ -379,9 +401,8 @@ public class RedactionRuleLoaderTests : IDisposable
         Assert.Equal("a", Assert.Single(RedactionRuleFile.Load(p)).Name);
     }
 
-    /// The byte overload and the path overload must agree — startup uses Parse, the check-redaction-rules
-    /// CLI uses Load, and a divergence would make the CLI's verdict describe different rules than the
-    /// server actually enforces.
+    /// The byte overload and the path overload must agree — the server and the check-redaction-rules
+    /// CLI both use Parse, and these tests mostly use Load.
     [Fact]
     public void Parse_over_bytes_agrees_with_Load_over_the_same_file()
     {
