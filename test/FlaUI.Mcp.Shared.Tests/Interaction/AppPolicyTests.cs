@@ -31,6 +31,18 @@ public class AppPolicyTests
         Assert.Equal(ActionVerdict.Denied, policy.Classify("term", null));
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" \t")]
+    public void An_app_that_cannot_be_identified_is_refused_whatever_its_window_class(string? processName)
+    {
+        var policy = Policy(["vault"], ["term"]);
+        Assert.True(policy.IsReadDenied(processName));
+        Assert.Equal(ActionVerdict.Denied, policy.Classify(processName, null));
+        Assert.Equal(ActionVerdict.Denied, policy.Classify(processName, "DirectUIHWND"));
+    }
+
     [Fact]
     public void The_window_class_list_may_be_left_out()
     {

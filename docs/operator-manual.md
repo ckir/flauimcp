@@ -129,7 +129,7 @@ Use `--config <path>` with any command to override the target config file. Use `
 
 | Variable | What it does | Default |
 |---|---|---|
-| `FLAUI_MCP_DATA_DIR` | Overrides the root directory for generic configs and presence states. | `%USERPROFILE%\.flaui-mcp` |
+| `FLAUI_MCP_DATA_DIR` | Overrides the directory for the input lease, the presence state and the generic MCP config. | `%LOCALAPPDATA%\FlaUI.Mcp` for the lease and presence state; `%USERPROFILE%\.flaui-mcp` for the generic config |
 | `FLAUI_MCP_STATE_DIR` | Overrides the location for state files: uninstall warnings, and the [restore record](#conflicting-plugins-and-the-restore-record) for any plugin the installer disabled. | `%LOCALAPPDATA%\FlaUI.Mcp\state` |
 | `FLAUI_MCP_STAGING_DIR` | Overrides the staging dir the installer generates the unified plugin into (server config + skill), which is then registered with both agents. | `{app}\plugin` |
 | `FLAUI_MCP_AGY_PLUGINS_DIR` | agy's managed plugins dir. `status` reads it to report the deployed seed skill, and install/uninstall use it to sweep the retired hand-written agy config. Not the install *target* — `agy plugin install` chooses that itself. | `%USERPROFILE%\.gemini\config\plugins` |
@@ -190,7 +190,7 @@ Start the server with `--redaction-rules <path>`. Omit the flag and the feature 
 | Field | Meaning |
 |---|---|
 | `name` | **Required.** Identifies the rule in diagnostics — and reaches the agent (see the warning below). |
-| `processName` | Restrict to one process (no `.exe`, case-insensitive). **Required** unless `global` is true. |
+| `processName` | Restrict to one process (no `.exe`, case-insensitive; spaces around it are ignored). **Required** unless `global` is true; a blank name is rejected. |
 | `global` | `true` ⇒ apply in every process. Use sparingly. ⚠ **Mutually exclusive with `processName`** — a rule setting both is rejected. |
 | `automationId` | Exact automation-id match. |
 | `automationIdPattern` | Regex over the automation id. |
