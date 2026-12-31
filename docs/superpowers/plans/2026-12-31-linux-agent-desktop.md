@@ -46,3 +46,15 @@ Stages 0 and 1 can start now. Each later stage gets exact files, names and tests
 ## Decisions
 - Owner told Claude to start on 2026-12-31. Claude builds; the peer (agy) reviews each finished stage.
 - Open: who runs the Windows desktop tests, and when. Needed before merging.
+
+## Stage 0 results (2026-12-31, throwaway .NET 10 code, hidden Sway 1.11)
+- Accessibility from .NET works with `Tmds.DBus.Protocol` 0.95.2. Input works with a small Wayland client written for the test.
+- Clicks: 20 of 20 in a GTK 3 app and in a GTK 4 app that draws its own title bar, filling the desktop and floating.
+- Menu: opened, item clicked, file saved with exact Greek and accented text.
+- Typing: Greek, Cyrillic, Japanese, emoji and symbols, 20 of 20 each. 2,290 Greek characters exact, in about 10 seconds.
+- Keep one keyboard layout and add characters to it. Changing layout for each text made Ctrl+A fail 20 of 20 times in GTK 3.
+- GTK 4 applies input late. Reading back after 80 ms gave 16 of 20; after 400 ms, 20 of 20. Read back with retries.
+- GTK 4 merged 5 quick accessibility presses into 1 while reporting success for each. Wait for a press to take effect.
+- Reading speed: NotepadNext, 575 elements, 2.6 s one at a time. Stage 3 needs to read in parallel.
+- **Problem:** GTK 4 reports a password field as a plain `text box` with no other marker. It returns dots while hidden, but the real password after "Show Text" is clicked. Chrome and GTK 3 do report `password text`.
+- Survival: a detached process outlived a kill of its server's whole process group. This Claude Code session runs its servers in its own group, with no separate cgroup. Not yet tested by having Claude Code end a real server; Stage 2 does that.
