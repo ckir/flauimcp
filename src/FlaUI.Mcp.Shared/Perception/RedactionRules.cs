@@ -7,6 +7,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
@@ -104,6 +105,12 @@ public static class RedactionRuleFile
     public const int MaxRules = 64;
     private const int SupportedVersion = 1;
 
+    // The settings RuleFileDto and RuleDto read. A setting added to a DTO must be added here too, or a
+    // file that uses it is refused.
+    private static readonly string[] FileSettings = { "version", "rules" };
+    private static readonly string[] RuleSettings =
+        { "name", "processName", "global", "automationId", "automationIdPattern", "namePattern" };
+
     public static RedactionRule[] Load(string path)
     {
         if (!File.Exists(path))
@@ -122,6 +129,7 @@ public static class RedactionRuleFile
     public static RedactionRule[] Parse(byte[] bytes, string path)
     {
         RuleFileDto? dto;
+        JsonElement root;
         try
         {
             // BOM-detecting decode, so a UTF-8 or UTF-16 BOM'd rule file behaves exactly as it did when
@@ -129,16 +137,23 @@ public static class RedactionRuleFile
             // raw bytes would turn a perfectly valid operator file into "could not parse".
             using var reader = new StreamReader(new MemoryStream(bytes), System.Text.Encoding.UTF8,
                                                 detectEncodingFromByteOrderMarks: true);
-            dto = JsonSerializer.Deserialize<RuleFileDto>(reader.ReadToEnd());
+            root = JsonSerializer.Deserialize<JsonElement>(reader.ReadToEnd());
+            dto = root.Deserialize<RuleFileDto>();
         }
         catch (Exception ex) { throw new RedactionConfigException($"Could not parse '{path}': {ex.Message}"); }
 
         if (dto is null) throw new RedactionConfigException($"Could not parse '{path}': empty document.");
+        // A newer file may carry settings this build does not know, so its version is the useful complaint.
+        // With no version at all, a misspelt one is.
+        if (!root.TryGetProperty("version", out _)) CheckSettings(root, FileSettings, $"'{path}'");
         if (dto.Version != SupportedVersion)
             throw new RedactionConfigException(
                 $"Unsupported redaction rule file version {dto.Version} (this build supports {SupportedVersion}).");
 
-        var rules = dto.Rules ?? new List<RuleDto>();
+        CheckSettings(root, FileSettings, $"'{path}'");
+
+        var rules = dto.Rules ?? throw new RedactionConfigException(
+            $"'{path}': 'rules' is missing. Write \"rules\": [] if you want no rules.");
         if (rules.Count > MaxRules)
             throw new RedactionConfigException(
                 $"{rules.Count} rules exceeds the maximum of {MaxRules}. More than {MaxRules} rules is a policy " +
@@ -154,6 +169,7 @@ public static class RedactionRuleFile
             // Blank counts as not set: kept, it would match only a blank id and switch the whole rule off.
             var automationId = string.IsNullOrWhiteSpace(r.AutomationId) ? null : r.AutomationId;
             var label = string.IsNullOrWhiteSpace(r.Name) ? $"at index {i}" : $"'{r.Name}'";
+            CheckSettings(root.GetProperty("rules")[i], RuleSettings, $"Rule {label}");
             if (string.IsNullOrWhiteSpace(r.Name))
                 throw new RedactionConfigException($"Rule {label}: 'name' is required and must be non-empty.");
             if (!seen.Add(r.Name!))
@@ -170,10 +186,46 @@ public static class RedactionRuleFile
                     $"Rule '{r.Name}': needs at least one of automationId / automationIdPattern / namePattern. " +
                     "A rule with no element predicate would redact an entire process.");
 
+            RejectBlankPattern(r.AutomationIdPattern, "automationIdPattern", label);
+            RejectBlankPattern(r.NamePattern, "namePattern", label);
+
             // Trimmed: a padded name would load, never match, and silently redact nothing.
-            built.Add(new RedactionRule(r.Name!, r.ProcessName?.Trim(), r.Global,
+            var processName = r.ProcessName?.Trim();
+            if (processName is not null && processName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                throw new RedactionConfigException(
+                    $"Rule '{r.Name}': write 'processName' without '.exe'. '{processName}' would never match.");
+
+            built.Add(new RedactionRule(r.Name!, processName, r.Global,
                                         automationId, r.AutomationIdPattern, r.NamePattern));
         }
         return built.ToArray();
+    }
+
+    /// <summary>Refuse a setting this build does not know, or one set twice. The JSON reader skips the first
+    /// and keeps only the last of the second, so either would hide less than the operator wrote.</summary>
+    private static void CheckSettings(JsonElement obj, string[] known, string where)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var setting in obj.EnumerateObject())
+        {
+            if (!known.Contains(setting.Name, StringComparer.Ordinal))
+            {
+                var meant = known.FirstOrDefault(k => string.Equals(k, setting.Name, StringComparison.OrdinalIgnoreCase));
+                throw new RedactionConfigException(
+                    $"{where}: unknown setting '{setting.Name}'. " +
+                    (meant is not null ? $"Did you mean '{meant}'?" : $"Remove it, or use one of: {string.Join(", ", known)}."));
+            }
+            if (!seen.Add(setting.Name))
+                throw new RedactionConfigException($"{where}: '{setting.Name}' is set more than once. Keep only one.");
+        }
+    }
+
+    // An empty pattern counts as not set. One of only spaces would match almost nothing and, because every
+    // condition must match, switch the whole rule off.
+    private static void RejectBlankPattern(string? pattern, string field, string label)
+    {
+        if (!string.IsNullOrEmpty(pattern) && string.IsNullOrWhiteSpace(pattern))
+            throw new RedactionConfigException(
+                $"Rule {label}: '{field}' contains only spaces. Write a pattern or remove the setting.");
     }
 }

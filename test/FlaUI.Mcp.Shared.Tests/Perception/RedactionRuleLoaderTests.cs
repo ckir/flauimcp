@@ -124,6 +124,117 @@ public class RedactionRuleLoaderTests : IDisposable
         { "version": 1, "rules": [ { "name": "floating", "automationId": "x" } ] }
         """)).Message, StringComparison.Ordinal);
 
+    // Strictness: each of these used to load without a warning and hide less than the operator wrote.
+    // The message must name the setting, and the rule it is in, so the operator knows what to correct.
+
+    [Theory]
+    [InlineData("""{ "version": 1, "Rules": [] }""", "Rules")]
+    [InlineData("""{ "version": 1, "rules": [], "comment": "x" }""", "comment")]
+    [InlineData("""{ "Version": 1, "rules": [] }""", "Version")]
+    public void An_unknown_top_level_setting_is_rejected_and_named(string json, string setting) =>
+        Assert.Contains($"unknown setting '{setting}'", Rejects(Write(json)).Message, StringComparison.Ordinal);
+
+    [Theory]
+    [InlineData("namepattern")]
+    [InlineData("comment")]
+    public void An_unknown_setting_in_a_rule_is_rejected_and_named(string setting)
+    {
+        var message = Rejects(Write($$"""
+        { "version": 1, "rules": [ { "name": "typo", "processName": "a", "automationId": "x", "{{setting}}": "y" } ] }
+        """)).Message;
+        Assert.Contains("'typo'", message, StringComparison.Ordinal);
+        Assert.Contains($"unknown setting '{setting}'", message, StringComparison.Ordinal);
+    }
+
+    [Fact] public void A_wrongly_cased_setting_is_answered_with_the_right_spelling() =>
+        Assert.Contains("Did you mean 'namePattern'?", Rejects(Write("""
+        { "version": 1, "rules": [ { "name": "typo", "processName": "a", "automationId": "x", "NAMEPATTERN": "y" } ] }
+        """)).Message, StringComparison.Ordinal);
+
+    [Fact] public void An_unknown_setting_in_an_unnamed_rule_is_located_by_position()
+    {
+        var message = Rejects(Write("""
+        { "version": 1, "rules": [ { "name": "ok", "processName": "a", "automationId": "x" },
+                                   { "Name": "typo", "processName": "a", "automationId": "x" } ] }
+        """)).Message;
+        Assert.Contains("at index 1", message, StringComparison.Ordinal);
+        Assert.Contains("unknown setting 'Name'", message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("""{ "version": 1 }""")]
+    [InlineData("""{ "version": 1, "rules": null }""")]
+    public void A_missing_or_null_rule_list_is_rejected(string json) =>
+        Assert.Contains("'rules' is missing", Rejects(Write(json)).Message, StringComparison.Ordinal);
+
+    /// An empty list is a deliberate statement, unlike a missing one.
+    [Fact] public void An_explicitly_empty_rule_list_loads() =>
+        Assert.Empty(RedactionRuleFile.Load(Write("""{ "version": 1, "rules": [] }""")));
+
+    /// A newer file may carry settings this build does not know; the version is the useful complaint.
+    [Fact] public void An_unsupported_version_is_reported_before_its_unknown_settings() =>
+        Assert.Contains("version 2", Rejects(Write("""{ "version": 2, "rules": [], "new": 1 }""")).Message, StringComparison.Ordinal);
+
+    [Fact] public void A_repeated_rule_list_is_rejected_and_named() =>
+        Assert.Contains("'rules' is set more than once", Rejects(Write("""
+        { "version": 1, "rules": [ { "name": "a", "processName": "a", "automationId": "x" } ], "rules": [] }
+        """)).Message, StringComparison.Ordinal);
+
+    [Fact] public void A_repeated_setting_in_a_rule_is_rejected_and_named()
+    {
+        var message = Rejects(Write("""
+        { "version": 1, "rules": [ { "name": "twice", "processName": "a", "automationId": "x", "automationId": "y" } ] }
+        """)).Message;
+        Assert.Contains("'twice'", message, StringComparison.Ordinal);
+        Assert.Contains("'automationId' is set more than once", message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("namePattern", "  ")]
+    [InlineData("namePattern", "\\t")]
+    [InlineData("automationIdPattern", "  ")]
+    public void A_pattern_of_only_spaces_is_rejected_and_named(string field, string pattern)
+    {
+        var message = Rejects(Write($$"""
+        { "version": 1, "rules": [ { "name": "blank", "processName": "a", "automationId": "x", "{{field}}": "{{pattern}}" } ] }
+        """)).Message;
+        Assert.Contains("'blank'", message, StringComparison.Ordinal);
+        Assert.Contains($"'{field}'", message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("namePattern")]
+    [InlineData("automationIdPattern")]
+    public void An_empty_pattern_counts_as_not_set(string field)
+    {
+        var rule = Assert.Single(RedactionRuleFile.Load(Write($$"""
+        { "version": 1, "rules": [ { "name": "r", "processName": "a", "automationId": "x", "{{field}}": "" } ] }
+        """)));
+        Assert.True(rule.Matches("a", () => "x", () => "anything"));
+    }
+
+    [Theory]
+    [InlineData("app.exe")]
+    [InlineData("APP.EXE")]
+    [InlineData(" app.exe ")]
+    public void A_processName_with_exe_is_rejected_and_named(string processName)
+    {
+        var message = Rejects(Write($$"""
+        { "version": 1, "rules": [ { "name": "suffix", "processName": "{{processName}}", "automationId": "x" } ] }
+        """)).Message;
+        Assert.Contains("'suffix'", message, StringComparison.Ordinal);
+        Assert.Contains("without '.exe'", message, StringComparison.Ordinal);
+    }
+
+    [Fact] public void A_rule_using_every_setting_with_dots_in_its_processName_loads()
+    {
+        var rule = Assert.Single(RedactionRuleFile.Load(Write("""
+        { "version": 1, "rules": [ { "name": "all", "processName": "Contoso.Billing", "global": false,
+          "automationId": "x", "automationIdPattern": "x", "namePattern": "y" } ] }
+        """)));
+        Assert.True(rule.Matches("Contoso.Billing", () => "x", () => "y"));
+    }
+
     /// NonBacktracking cannot compile a backreference. Rejecting at LOAD is the whole point:
     /// a per-match timeout is charged per rule PER NODE, so one pathological pattern would burn
     /// 100ms x N nodes on every snapshot.

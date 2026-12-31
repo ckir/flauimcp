@@ -5,6 +5,17 @@ All notable changes to this project are documented here. This project adheres to
 
 ## [Unreleased]
 
+### Changed
+
+- **The server no longer starts with a redaction rules file that contains one of the mistakes below.** They used to
+  load without a warning and hide less than intended. Run `flaui-mcp check-redaction-rules <path>` with the new
+  version before you restart the server; the message says what to correct.
+  - A setting the server does not know, including a misspelt one, one in the wrong case (`"Rules"`), or a `"comment"`.
+  - A missing or `null` `rules` list. An explicit `"rules": []` still loads.
+  - The same setting written twice.
+  - A pattern that contains only spaces.
+  - A `processName` that ends in `.exe`. Write `app`, not `app.exe`.
+
 ### Fixed
 
 - **A redaction rule with spaces around its `processName` now works, and a blank one is rejected.** Both used to load
