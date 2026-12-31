@@ -178,8 +178,12 @@ agent's desktop ended, and the next launch starts a new one.
 - **Terminals** need the `shells` permission in the lease. The Windows list has no Linux terminals, so the Linux
   server needs its own. A terminal inside another app, such as VS Code, is not detected, as on Windows; the
   documentation must say so.
-- **Password fields** are redacted by their accessibility role, never by trusting the app to return bullets. In
-  screenshots they are covered; if their position cannot be determined, the screenshot is refused.
+- **Password fields** are redacted by their accessibility role. In screenshots they are covered; if their position
+  cannot be determined, the screenshot is refused.
+- **Unmarked password fields.** GTK 4 reports password fields as ordinary text boxes (measured). So a text box whose
+  whole content is masking dots counts as a password for as long as it exists, even if it is revealed later, and the
+  agent cannot click or press the control that reveals it. One gap remains and must be documented: a password already
+  showing the first time the agent looks cannot be recognised. (Owner, 2026-12-31.)
 - **Screenshots** show whatever is on top, so the rules apply to every visible window in the picture, checked before
   and after it is taken. A denied window in view, or its title, means refusal. If the target is not in front the
   screenshot is refused and the agent is told to focus the window first; taking a screenshot never changes the desktop,
