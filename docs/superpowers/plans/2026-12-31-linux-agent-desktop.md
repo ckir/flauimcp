@@ -28,9 +28,11 @@ Stages 0 and 1 can start now. Each later stage gets exact files, names and tests
 - App launching with the Chrome and Electron options; Firefox and password managers refused.
 - The window and reading tools, except screenshots, with password and operator redaction.
 - First measure real apps: process name, program file, command line and app name, and how often each is missing. Then add program file and app name to the shared rules, and decide list layout and the answer for a missing value.
+- `SensitivityClassifier.Classify` alone lets an unidentified process through; the Windows readers add a second check (`CannotEvaluateFor`) and one for unreadable names. Linux reading must go through one place that always does all three.
 - Done when: Chrome and NotepadNext can be read, redaction tests pass for each reading tool, and the shared rules check all three values with a test for each. The app name must never go in the window class field, which skips the password manager list.
 
 ## Stage 4: act
+- Found by agy's Stage 1 review, for the shared lease code on Linux: write the lease to a temporary file and rename it, because a read during a write sees an empty file (it then refuses input); create its folder and file for the user only; and translate the parsed keys, which are Windows key codes.
 - `unlock` and `lock` on Linux, accessibility actions, typing, clicking, dragging, clipboard and screenshots.
 - Done when: every refusal in section 6 of the design has a test, and typing and clicking pass 20 repeats.
 

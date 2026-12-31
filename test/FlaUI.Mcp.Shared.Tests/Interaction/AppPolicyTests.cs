@@ -5,6 +5,7 @@
 // https://polyformproject.org/licenses/noncommercial/1.0.0/
 
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using FlaUI.Mcp.Core.Interaction;
 using Xunit;
 
@@ -69,5 +70,24 @@ public class AppPolicyTests
         stores.Clear();
         Assert.True(policy.IsReadDenied("vault"));
         Assert.False(policy.IsReadDenied("notepad"));
+    }
+
+    [Theory]
+    [InlineData(nameof(AppLists.CredentialStores))]
+    [InlineData(nameof(AppLists.Terminals))]
+    [InlineData(nameof(AppLists.SystemPrompts))]
+    public void A_server_cannot_leave_out_this_list_by_accident(string list)
+        => Assert.True(typeof(AppLists).GetProperty(list)!.IsDefined(typeof(RequiredMemberAttribute), inherit: false));
+
+    [Fact]
+    public void A_terminal_window_class_is_interlocked_whatever_the_process()
+    {
+        var policy = new AppPolicy(new AppLists
+        {
+            CredentialStores = ["vault"], Terminals = ["term"], SystemPrompts = ["prompt"], TerminalWindowClasses = [" TermClass "],
+        });
+        Assert.Equal(ActionVerdict.Interlocked, policy.Classify("notepad", "termclass"));
+        Assert.Equal(ActionVerdict.Denied, policy.Classify("vault", "TermClass"));
+        Assert.Equal(ActionVerdict.Denied, policy.Classify("prompt", "TermClass"));
     }
 }

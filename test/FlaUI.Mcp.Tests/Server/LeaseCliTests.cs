@@ -12,7 +12,7 @@ using Xunit;
 
 namespace FlaUI.Mcp.Tests.Server;
 
-[Collection("LeaseEnv")]   // shares the LeaseEnv collection (defined in FileLeaseProviderTests) to serialize env-var mutation
+[Collection("LeaseEnv")]   // changes the process-wide FLAUI_MCP_DATA_DIR env var
 public class LeaseCliTests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "flaui-leasecli-" + Guid.NewGuid().ToString("N"));

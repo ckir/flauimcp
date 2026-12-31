@@ -11,8 +11,8 @@ using Xunit;
 
 namespace FlaUI.Mcp.Tests.Interaction;
 
-// Serialized with LeaseCliTests: both mutate the process-wide FLAUI_MCP_DATA_DIR env var, which would
-// race under xUnit's default parallel-by-class execution.
+// Changes the process-wide FLAUI_MCP_DATA_DIR env var, so nothing that reads it may run in parallel.
+// LeaseCliTests does the same in FlaUI.Mcp.Tests, which is a separate process.
 [CollectionDefinition("LeaseEnv")] public class LeaseEnvCollection { }
 
 [Collection("LeaseEnv")]

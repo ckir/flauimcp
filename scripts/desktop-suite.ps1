@@ -113,12 +113,14 @@ try {
 
     # Read the COUNTS, not just the exit code: a test file that fails to PARSE removes its own tests and
     # still reports failed=0. Total is the number that catches that.
-    $m = [regex]::Match($out, 'Failed:\s*(\d+),\s*Passed:\s*(\d+),\s*Skipped:\s*(\d+),\s*Total:\s*(\d+)')
-    if ($m.Success) {
+    # One summary line per test project that ran a test, so add them up.
+    $all = [regex]::Matches($out, 'Failed:\s*(\d+),\s*Passed:\s*(\d+),\s*Skipped:\s*(\d+),\s*Total:\s*(\d+)')
+    if ($all.Count -gt 0) {
+        $sum = 1..4 | ForEach-Object { $g = $_; ($all | ForEach-Object { [int]$_.Groups[$g].Value } | Measure-Object -Sum).Sum }
         Write-Both ''
         Write-Both ("SUMMARY  failed={0} passed={1} skipped={2} total={3}" -f `
-            $m.Groups[1].Value, $m.Groups[2].Value, $m.Groups[3].Value, $m.Groups[4].Value)
-        if ([int]$m.Groups[3].Value -gt 0) {
+            $sum[0], $sum[1], $sum[2], $sum[3])
+        if ($sum[2] -gt 0) {
             Write-Both 'NOTE: skipped > 0. A skip is not a pass — check whether those tests needed a lease.'
         }
     } else {
