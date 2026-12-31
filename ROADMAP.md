@@ -178,7 +178,6 @@ generic launcher title (`cmd.exe`/`PowerShell`) is never proof of a bare shell.
   unblocks "find agy without flicker"; treat the ordinal-precise composite as a follow-on gated on a real
   need to *interact with* (not merely identify) a background tab.
 
-
 ### B5 — Structured log file for the Linux server
 
 The first Linux version (the agent's own desktop, `docs/superpowers/specs/2026-12-31-linux-agent-desktop-design.md`)
@@ -191,6 +190,38 @@ masking could drift and write sensitive content to disk. The Windows log format 
 `docs/superpowers/specs/2026-11-07-structured-logging-design.md`.
 
 **When:** after the first Linux version works. Requested by the operator 2026-12-31.
+
+### B6 to B9 — Already-open apps on Linux desktops
+
+Step 1 of Linux support gives the agent its own desktop
+(`docs/superpowers/specs/2026-12-31-linux-agent-desktop-design.md`). These are steps 2 to 5: letting it work in the
+apps the user already has open. Order decided by the operator 2026-12-31. Each gets its own spec → plan →
+implementation cycle, starts after the step before it, and is usable by itself.
+
+One rule covers all four: if the server cannot confirm which window will receive a click or keystroke, it refuses to
+send it. Some desktops may therefore ship with fewer tools.
+
+#### B6 — X11 (step 2)
+
+MATE, Xfce, Cinnamon and other X11 desktops. X11 lets a program see the window list, the focused window and window
+positions, so the check before input should carry over from Windows. Testable on the operator's machine (MATE on X11).
+
+#### B7 — Sway (step 3)
+
+Reuses the most from step 1, which already runs on Sway. Sway's source includes the window-list, virtual input and
+screen capture protocols needed. Related desktops such as Hyprland may need small additions; not checked.
+
+#### B8 — KDE Plasma (step 4)
+
+KWin's source restricts its own window-management and fake-input protocols, and no standard window-list protocol was
+found in it (checked 2026-12-31). **Open question:** which approved route gives window identity and focus. A small KWin
+script is the first candidate; not tested.
+
+#### B9 — GNOME (step 5)
+
+Mutter's source has no window-list or virtual-input protocol for ordinary programs, and GNOME Shell's window-list
+service answers only its own portal components (checked 2026-12-31). Probably needs a small GNOME Shell extension the
+user installs, plus the desktop portal, which asks the user for permission to send input. Not tested.
 
 ---
 
