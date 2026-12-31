@@ -28,7 +28,7 @@ public sealed class CallSensitivity : ICallSensitivity
     { _windows = windows; _classifier = classifier; _rulesLoaded = options.RedactionRules is not null; }
 
     /// <summary>The window-level predicate: denylisted (null/empty process counts as denied,
-    /// PerceptionPolicy.cs:54-55) or a process an operator rule could match.</summary>
+    /// AppPolicy.IsReadDenied) or a process an operator rule could match.</summary>
     public bool IsSensitiveProcess(string? process) =>
         PerceptionPolicy.IsDenied(process) || _classifier.CouldMatchProcess(process);
 

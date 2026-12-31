@@ -421,7 +421,7 @@ public sealed class WindowManager : IDisposable, IHwndSource
     /// <summary>NULL when the owning process cannot be determined — never a placeholder.
     ///
     /// ⚠⚠ THIS USED TO RETURN THE LITERAL STRING "unknown", AND THAT SENTINEL WAS A LEAK. "unknown" is not
-    /// in PerceptionPolicy.DeniedProcesses, so DenylistedWindowsVisibleAsync asked IsDenied("unknown"),
+    /// on WindowsAppPolicy's credential store list, so DenylistedWindowsVisibleAsync asked IsDenied("unknown"),
     /// got FALSE, and ScreenshotTools let a FULL-DESKTOP CAPTURE proceed — photographing a credential-store
     /// window whose process merely could not be resolved. The fail-closed handling of an unknown process
     /// never reached this path, because the placeholder had already disguised "I could not determine" as a

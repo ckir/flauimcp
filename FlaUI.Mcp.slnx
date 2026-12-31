@@ -5,6 +5,7 @@
     <Project Path="src/FlaUI.Mcp.Shared/FlaUI.Mcp.Shared.csproj" />
   </Folder>
   <Folder Name="/test/">
+    <Project Path="test/FlaUI.Mcp.Shared.Tests/FlaUI.Mcp.Shared.Tests.csproj" />
     <Project Path="test/FlaUI.Mcp.TestApp/FlaUI.Mcp.TestApp.csproj" />
     <Project Path="test/FlaUI.Mcp.TrayFixture/FlaUI.Mcp.TrayFixture.csproj" />
     <Project Path="test/FlaUI.Mcp.Tests/FlaUI.Mcp.Tests.csproj" />

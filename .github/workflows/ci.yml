@@ -38,6 +38,17 @@ jobs:
       - name: Test (non-Desktop)
         run: dotnet test -c Release --filter "Category!=Desktop&Category!=SyntheticInput&Category!=KnownDefect" --no-build
 
+  shared-linux:
+    name: Shared rules (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+      - name: Test
+        run: dotnet test test/FlaUI.Mcp.Shared.Tests -c Release
+
   # NOTE: the Desktop (Category=Desktop) UIA suite is intentionally NOT a CI job. GitHub-hosted
   # windows-latest runners have no usable interactive session for UIA — the WPF TestApp launches but
   # UIA attach/snapshot blocks until timeout (verified: run 28227526600 hung ~15min on the test step).

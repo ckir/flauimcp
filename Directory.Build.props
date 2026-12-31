@@ -10,7 +10,7 @@
        FAILED project up to date, so the next incremental build recompiles it and reports it again. The
        gate enforces itself without a no-incremental build anywhere.
 
-       This applies to all FOUR projects in FlaUI.Mcp.slnx (Core, Server, TestApp, Tests) — MSBuild walks
+       This applies to every project in FlaUI.Mcp.slnx — MSBuild walks
        up from each project directory to the first Directory.Build.props it finds. Verified safe to
        enable: a clean no-incremental build of this tree is 0 Warning(s) / 0 Error(s).
 

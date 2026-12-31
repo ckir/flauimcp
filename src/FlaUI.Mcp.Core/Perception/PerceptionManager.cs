@@ -1355,8 +1355,8 @@ public sealed class PerceptionManager
                 // The claim was: a window whose process name is unreadable reaches here, is dropped by this
                 // check, and is therefore photographed WITHOUT appearing in unmaskedProcesses — a silent
                 // incomplete capture. It rests on `IsDenied(null)` being false. It is TRUE:
-                // PerceptionPolicy.cs:48 is `string.IsNullOrWhiteSpace(processName) || DeniedProcesses
-                // .Contains(...)`, deliberately fail-closed since SP3's capstone. So such a window is
+                // AppPolicy.IsReadDenied refuses a `string.IsNullOrWhiteSpace(processName)`,
+                // deliberately fail-closed since SP3's capstone. So such a window is
                 // skipped by the denylist test ABOVE this try, and never reaches this line — and
                 // DenylistedWindowsVisibleAsync uses the same predicate, so ScreenshotTools refuses the
                 // whole full-desktop capture before the walk even starts. Fail-closed twice over.

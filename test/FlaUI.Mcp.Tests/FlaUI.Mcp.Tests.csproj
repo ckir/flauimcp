@@ -29,6 +29,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\FlaUI.Mcp.Core\FlaUI.Mcp.Core.csproj" />
     <ProjectReference Include="..\..\src\FlaUI.Mcp.Server\FlaUI.Mcp.Server.csproj" />
+    <!-- For the shared fakes. -->
+    <ProjectReference Include="..\FlaUI.Mcp.Shared.Tests\FlaUI.Mcp.Shared.Tests.csproj" />
   </ItemGroup>
 
 </Project>
