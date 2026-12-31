@@ -12,4 +12,8 @@
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.9" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\FlaUI.Mcp.Shared\FlaUI.Mcp.Shared.csproj" />
+  </ItemGroup>
+
 </Project>
