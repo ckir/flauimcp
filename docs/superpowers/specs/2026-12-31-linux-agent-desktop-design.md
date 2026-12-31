@@ -113,11 +113,14 @@ agent's actions must not take it.
 - Apps do not get the user's keyring, SSH or GPG agents, or sound, because those live in the main session. Apps that
   store logins there will ask again.
 - If no window appears within the tool's existing `timeoutMs` (default 10 seconds, as on Windows), the launch fails with an error saying the app may already be running on
-  the main desktop, may need X11, or may have exited. It never reports success without a window.
+  the main desktop (and may have opened its window there), may need X11, or may have exited. It never reports success without a window.
 - Known password managers are refused at launch.
 
 **Ending.** The desktop is not tied to the life of one server, because agent sessions restart often and must not take
 unsaved work with them. (Call.)
+
+- A small separate process looks after the desktop. It must survive the agent program killing the server and
+  everything the server started, and it carries out the rules below even if the server never shuts down cleanly.
 
 - When the server stops, a visible desktop with windows still open stays open. The next server reconnects to it and the
   agent sees the same windows. Old handles and element references are not reused.
@@ -125,7 +128,8 @@ unsaved work with them. (Call.)
 - A hidden desktop asks each app to close when the server stops, waits 10 seconds, then ends. Unsaved work in a hidden
   desktop can be lost; the documentation must say so.
 - If a second server starts while the first is still using the desktop, its launches fail with an error saying another
-  agent session has it. It never shares or takes over the desktop.
+  agent session has it. Only one server can hold the desktop, even if two start at the same moment. A record left by
+  a crashed desktop is detected and cleared, never trusted. It never shares or takes over the desktop.
 - Closing the outer window asks every app to close and ends the desktop once they have. If an app stays open, for
   example to ask about saving, the outer window comes back so the user can answer.
 - `flaui-mcp desktop stop` does the same from a terminal.
@@ -168,9 +172,13 @@ and pop-up menus do not appear in that list. If a click on a menu cannot be tied
 - Stronger blocking was tried and dropped. A bubblewrap wrapper stopped Chrome from starting, and the main X server
   stayed reachable anyway because it accepts any program run by the user. Only a separate network namespace blocked
   it, which would normally cut the apps off from the internet.
+- As on Windows, `launch_app` can start any program with any arguments and needs no lease. With the user's files
+  available, that means an agent can run commands or change files, including the lease file, without using the input
+  tools. The lease limits typing and clicking; it does not contain a determined agent. `--read-only-mode` blocks
+  launching.
 - Because apps have the user's files, a wrong action can change or delete real files, and apps can read saved keys.
 
-The documentation must state the last two points plainly.
+The documentation must state all of these points plainly.
 
 ## 7. Tools
 
@@ -224,7 +232,7 @@ Inside the Linux server, four parts with separate jobs:
 | Desktop session | Start, reconnect to, watch and stop Sway, its private bus and folder; launch apps |
 | Window control | List, focus, close and hit-test windows through Sway |
 | Accessibility | Read elements and perform actions over the accessibility bus (AT-SPI) |
-| Input and capture | Keep one virtual pointer and one virtual keyboard attached while the desktop runs; take screenshots |
+| Input and capture | Keep one virtual pointer and one virtual keyboard attached while connected, and send nothing until apps have had time to notice them, including after a reconnect; take screenshots |
 
 Steps 2 to 5 should be able to replace window control and input without touching accessibility or the tools. Do not
 build anything for those steps now.
@@ -241,6 +249,7 @@ window. Ignoring the title bar offset sent test clicks to the wrong control.
 - A new Linux CI job runs the real server against a small test app in a hidden desktop: launch, read, press, type,
   click, screenshot, and each refusal in section 6. If the CI image cannot run it, it stays a required local check.
 - Typing and clicking tests repeat at least 20 times, because the failures found in the test were intermittent.
+- Tests kill the server without warning, with the desktop visible and hidden, and check the rules in section 5.
 - A test confirms the host's windows and focus are unchanged after a run.
 - The existing Windows CI must pass. The Windows Desktop suite cannot run on the owner's Linux machine and must be
   run on Windows before merging, because the shared files move.
