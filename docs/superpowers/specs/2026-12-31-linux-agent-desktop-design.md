@@ -1,0 +1,230 @@
+# Linux support, step 1: the agent's own desktop - design
+
+**Status:** draft for owner approval. **Date:** 2026-12-31. **Base:** `2f1cb44`.
+
+"Owner" marks a decision the owner made. "Call" marks a choice made while writing this, open to correction.
+
+## 1. Intent
+
+The owner asked for Wayland support, then widened it to X11 and Wayland on as many desktops as can actually be
+built. The work is split into steps, each usable by itself:
+
+1. **The agent's own desktop** (this document)
+2. Already-open apps on X11
+3. Already-open apps on Sway
+4. Already-open apps on KDE
+5. Already-open apps on GNOME
+
+Step 1 gives the agent a private Wayland desktop, shown as a window on the user's screen. The user says "open the
+text editor and draft this"; the app opens inside that window and the agent clicks and types only there. The user's
+mouse, focus and open windows are left alone.
+
+It goes first because it can be built and tested on the owner's machine (Ubuntu 26.04, MATE on X11), does not
+depend on which desktop the user runs, and much of it carries over to step 3.
+
+## 2. Goals, non-goals, anti-goals
+
+**Goals**
+
+- An agent can start a Linux app in its own desktop, read it, act on it, and confirm the result.
+- The tools keep the names, parameters and result shapes they have on Windows.
+- The Windows server's safety rules hold, or the action is refused.
+- The Windows server behaves exactly as before.
+
+**Non-goals for step 1**
+
+- Apps already open on the user's main desktop (steps 2 to 5).
+- X11-only apps inside the agent's desktop, sound, OCR, system tray, event watching, terminal tabs.
+- A Linux installer or distribution package.
+
+**Anti-goals**
+
+- Input reaching the user's main desktop.
+- Presenting the separate desktop as a security sandbox. It is not one (section 6).
+- A second copy of the safety rules that can drift from the Windows copy.
+
+## 3. Approaches considered
+
+**Where the agent works**
+
+| Option | Trade-off |
+|---|---|
+| **Agent's own desktop first, open apps later** (Owner) | Works on any host desktop; cannot touch open apps until later steps |
+| Open apps first, X11 then Wayland | Useful sooner for existing windows; every Wayland desktop needs separate work |
+| Accessibility only, no mouse or keyboard | Simplest; cannot use apps that expose little to accessibility |
+
+**How the code is organised**
+
+| Option | Trade-off |
+|---|---|
+| **A. Separate Linux server in this repo, sharing the safety rules** (Owner approved the plan containing it) | Little Windows change; some duplicated logic early on |
+| B. Split the Windows server into neutral and Windows parts first | Tidiest result; reworks up to about 94 Windows files before anything runs on Linux |
+| C. Separate repo | No Windows risk; safety fixes can reach one copy and miss the other |
+
+## 4. What the test showed
+
+A throwaway test ran on the owner's machine with Sway 1.11 in hidden mode. None of its code is kept.
+
+| Measured | Result |
+|---|---|
+| GTK 3 app: read controls, press a button through accessibility | works |
+| Window's process id from Sway equals the one from accessibility | yes |
+| Mouse clicks through a virtual pointer | 24 of 24 |
+| `swaymsg seat - cursor press` with no pointer device | click never arrived |
+| Typing with a brand-new virtual keyboard | first letter lost in 7 of 8 |
+| Typing after a 300 ms wait, or with a keyboard already attached | 8 of 8 each |
+| Screenshot with `grim` | works |
+| GTK password field through accessibility | returned bullets |
+| Chrome page content, default start | not visible to the agent |
+| Chrome page content with `--force-renderer-accessibility` | visible |
+| Second Chrome on a profile already in use | no window appeared in the new desktop |
+| Host windows and focus before and after | unchanged |
+
+**Not tested:** the visible window, Qt, Electron or Flatpak apps, pop-up menus, display scaling, and any of this
+from .NET. The plan must test the visible window and .NET access first, before work that depends on them.
+
+## 5. How it behaves
+
+**Starting.** The desktop starts the first time the agent launches an app. Listing windows before then returns an
+empty list. There is one desktop per running server.
+
+**Visible or hidden.** Visible by default, as a window titled so the user can tell it belongs to the agent. With
+`--hidden-desktop`, or when no main display is available, it runs hidden. (Call: the owner was told it "opens as a
+window on your screen, so you can watch, or it can run hidden".) The user can click and type in the visible window;
+the server does not try to stop them.
+
+**Launching an app.** The app runs as the user, with the user's files and settings (Owner: "All my files").
+
+- Browsers are the exception: Chrome, Chromium and Firefox get their own profile, kept between runs, so they start
+  signed out of everything. Their normal profile cannot be shared while in use. (Call, told to the owner.)
+- Chrome and Chromium start with `--force-renderer-accessibility`.
+- If no window appears within 15 seconds, the launch fails with an error saying the app may already be running on
+  the main desktop, may need X11, or may have exited. It never reports success without a window.
+- Known password managers are refused at launch.
+
+**Ending.** When the server stops:
+
+- A visible desktop with windows still open stays open until the user closes it, so unsaved work is not lost.
+- A hidden desktop asks each app to close, waits 10 seconds, then stops. Unsaved work in a hidden desktop can be
+  lost; the documentation must say so.
+- A later server starts a new desktop and does not reconnect to an old one.
+
+(Call.)
+
+**If the desktop crashes.** Every handle and element reference becomes invalid, tools return an error saying the
+agent's desktop ended, and the next launch starts a new one.
+
+## 6. Safety
+
+**Rules carried over**
+
+- **Lease.** Typing, clicking, dragging and pasting still need `flaui-mcp unlock --minutes N` from the human. (Call:
+  the main desktop is protected by separation, but these actions can still change the user's real files.)
+- **Rate limit, audit and `--read-only-mode`** apply as on Windows. Running as root is treated like running elevated.
+- **Denied apps.** Known password managers cannot be read or operated. A window whose process cannot be identified
+  is denied.
+- **Terminals** need the `shells` permission in the lease. The Windows list has no Linux terminals, so the Linux
+  server needs its own.
+- **Password fields** are redacted by their accessibility role, never by trusting the app to return bullets. In
+  screenshots they are covered; if their position cannot be determined, the screenshot is refused.
+- **Operator redaction rules** use the same file format.
+
+**Stricter than Windows.** On Windows, accessibility actions such as setting a value need no lease and are not
+checked against the terminal list. On Linux they still need no lease, but they are refused on a terminal unless the
+lease grants `shells`. (Call.)
+
+**Checking the target.** Immediately before input is sent, the server asks Sway which window is focused, or which
+window is under the point, and refuses if it is not the expected one. A small gap remains between the check and the
+send. It is confined to the agent's desktop.
+
+**What the separation does and does not do**
+
+- The agent's input devices exist only in its own desktop, so clicks and keys cannot land on the main one.
+- Apps get a private message bus and a private runtime folder. The user's real runtime folder is hidden with
+  bubblewrap. Measured: this blocks the main message bus, and Sway still runs inside it.
+- Apps are not told about the main display. A program that deliberately looks for it can still connect. Measured on
+  the owner's machine: the X server accepts any program run by the user, and hiding its socket file and access key
+  did not stop that. A separate network namespace did, but would normally cut the apps off from the internet.
+- Because apps have the user's files, a wrong action can change or delete real files, and apps can read saved keys.
+
+The documentation must state the last two points plainly.
+
+## 7. Tools
+
+**Included (31).** Same names and contracts as Windows:
+
+- Windows: `list_windows`, `open_window`, `launch_app`, `focus_window`, `close_window`
+- Reading: `snapshot`, `snapshot_diff`, `snapshot_stats`, `find`, `wait_for`, `wait_for_stable`,
+  `get_focused_element`, `get_text`, `get_bounds`, `screenshot`
+- Accessibility actions: `invoke`, `set_focus`, `set_value`, `toggle`, `expand`, `select`, `scroll_into_view`
+- Input: `input_status`, `type`, `paste_text`, `key`, `click`, `click_at`, `drag`
+- Clipboard: `clipboard_get`, `clipboard_set`, using the agent desktop's clipboard and never the user's
+
+All carry the `desktop_` prefix.
+
+**Left out (22).** `scroll`, `window_transform`, `set_caret`, `select_text_range`, `get_grid_cell`, `grid_select`,
+`find_text`, `wait_for_text`, `wait_for_foreground`, `user_state`, the 2 terminal-tab tools, 3 tray tools, 3 wake
+tools and 4 watch tools.
+
+Tools left out are not offered to the agent at all. (Call: a missing tool is clearer than one that always fails.)
+
+Where a Windows result has a field with no Linux equivalent, the field stays and is null. Coordinates are pixels on
+the agent's desktop. The server's own instructions to the agent must say that it operates a separate Linux desktop
+and cannot see the user's open windows.
+
+## 8. Structure
+
+- **`src/FlaUI.Mcp.Shared`** (`net10.0`): the lease format, rate limit, audit, input decision pipeline, app policy,
+  redaction rules, error codes, tool response format and log events. Moved from the Windows projects, not copied.
+  A text search found no direct Windows calls in most of these files; the plan must confirm it by building. Moves
+  must not change behaviour or namespaces.
+- **`src/FlaUI.Mcp.Linux`** (`net10.0`, linux-x64): the Linux server, also producing a `flaui-mcp` command.
+- The Windows projects reference the shared one and are otherwise unchanged.
+
+Inside the Linux server, four parts with separate jobs:
+
+| Part | Job |
+|---|---|
+| Desktop session | Start, watch and stop Sway, its private bus and folder; launch apps |
+| Window control | List, focus, close and hit-test windows through Sway |
+| Accessibility | Read elements and perform actions over the accessibility bus (AT-SPI) |
+| Input and capture | Keep one virtual pointer and one virtual keyboard attached while the desktop runs; take screenshots |
+
+Steps 2 to 5 should be able to replace window control and input without touching accessibility or the tools. Do not
+build anything for those steps now.
+
+**Needs on the machine:** Sway, `grim`, `wl-clipboard`, bubblewrap and the accessibility service. If one is missing,
+the first launch fails and names the package to install.
+
+**Click position:** the window's position from Sway, plus its content offset, plus the element's position within the
+window. Ignoring the title bar offset sent test clicks to the wrong control.
+
+## 9. Testing
+
+- Unit tests for the shared rules run on both Windows and Linux.
+- A new Linux CI job runs the real server against a small test app in a hidden desktop: launch, read, press, type,
+  click, screenshot, and each refusal in section 6. If the CI image cannot run it, it stays a required local check.
+- Typing and clicking tests repeat at least 20 times, because the failures found in the test were intermittent.
+- A test confirms the host's windows and focus are unchanged after a run.
+- The existing Windows CI must pass. The Windows Desktop suite cannot run on the owner's Linux machine and must be
+  run on Windows before merging, because the shared files move.
+
+## 10. Done when
+
+On the owner's machine, from a real agent session:
+
+1. "Open the text editor, write a paragraph and save it in my Documents" works, with the desktop visible, while the
+   user keeps typing in another window undisturbed.
+2. The agent opens Chrome, reads a page and clicks a link.
+3. Without a lease, typing is refused. A password manager is refused. A password field is hidden in both text and
+   screenshots.
+4. Windows CI and the Windows Desktop suite pass.
+5. The documentation covers installing on Linux, the 31 tools, and the limits in section 6.
+
+## 11. Left to the builder
+
+- The .NET libraries for the accessibility bus and Wayland, or a small client written here.
+- The test app, the test layout, and the exact window title.
+- Sway's configuration, provided windows cannot run Sway's own shortcuts or commands by accident.
+- The Linux terminal list and Linux names for password managers, erring towards refusing.
+- How the lease identifies the user on Linux, provided an unknown user is refused as on Windows.
