@@ -63,7 +63,7 @@ depend on which desktop the user runs, and much of it carries over to step 3.
 
 ## 4. What the test showed
 
-A throwaway test ran on the owner's machine with Sway 1.11 in hidden mode. None of its code is kept.
+Throwaway tests ran on the owner's machine with Sway 1.11, hidden unless stated. None of the code is kept.
 
 | Measured | Result |
 |---|---|
@@ -78,10 +78,17 @@ A throwaway test ran on the owner's machine with Sway 1.11 in hidden mode. None 
 | Chrome page content, default start | not visible to the agent |
 | Chrome page content with `--force-renderer-accessibility` | visible |
 | Second Chrome on a profile already in use | no window appeared in the new desktop |
-| Host windows and focus before and after | unchanged |
+| Main desktop's windows and focus after a hidden run | unchanged |
+| Visible window on MATE: read, press, 24 clicks | works; the main desktop's focused window changed while it was open |
+| NotepadNext (Qt 6): open a file, type, Ctrl+S | text saved to disk; menus and buttons readable |
+| NotepadNext's typed text through accessibility | not readable; visible in a screenshot |
+| Firefox (snap), own profile | window opens; page content not readable, cause unknown |
+| VS Code (Electron), own profile | window opens; still loading when checked, so inconclusive |
+| Chrome inside a bubblewrap wrapper | refuses to start |
+| Building the Windows projects on Linux (`-p:EnableWindowsTargeting=true`) | succeeds, no errors |
 
-**Not tested:** the visible window, Qt, Electron or Flatpak apps, pop-up menus, display scaling, and any of this
-from .NET. The plan must test the visible window and .NET access first, before work that depends on them.
+**Not tested:** Flatpak apps, pop-up menus, display scaling, the visible window on a Wayland host, and any of this from
+.NET. The plan must test .NET access and pop-up menus first, before work that depends on them.
 
 ## 5. How it behaves
 
@@ -91,13 +98,18 @@ empty list. There is one desktop per running server.
 **Visible or hidden.** Visible by default, as a window titled so the user can tell it belongs to the agent. With
 `--hidden-desktop`, or when no main display is available, it runs hidden. (Call: the owner was told it "opens as a
 window on your screen, so you can watch, or it can run hidden".) The user can click and type in the visible window;
-the server does not try to stop them.
+the server does not try to stop them. Opening the window may take focus once, as any new window does; after that the
+agent's actions must not take it.
 
 **Launching an app.** The app runs as the user, with the user's files and settings (Owner: "All my files").
 
 - Browsers are the exception: Chrome, Chromium and Firefox get their own profile, kept between runs, so they start
   signed out of everything. Their normal profile cannot be shared while in use. (Call, told to the owner.)
 - Chrome and Chromium start with `--force-renderer-accessibility`.
+- Firefox is supported only as far as testing shows. If its pages stay unreadable, the documentation says to use
+  Chrome.
+- Apps do not get the user's keyring, SSH or GPG agents, or sound, because those live in the main session. Apps that
+  store logins there will ask again.
 - If no window appears within 15 seconds, the launch fails with an error saying the app may already be running on
   the main desktop, may need X11, or may have exited. It never reports success without a window.
 - Known password managers are refused at launch.
@@ -135,16 +147,17 @@ lease grants `shells`. (Call.)
 
 **Checking the target.** Immediately before input is sent, the server asks Sway which window is focused, or which
 window is under the point, and refuses if it is not the expected one. A small gap remains between the check and the
-send. It is confined to the agent's desktop.
+send. It is confined to the agent's desktop. Working out the window under a point from Sway's window list is untested,
+and pop-up menus do not appear in that list. If a click on a menu cannot be tied to an app, it is refused.
 
 **What the separation does and does not do**
 
 - The agent's input devices exist only in its own desktop, so clicks and keys cannot land on the main one.
-- Apps get a private message bus and a private runtime folder. The user's real runtime folder is hidden with
-  bubblewrap. Measured: this blocks the main message bus, and Sway still runs inside it.
-- Apps are not told about the main display. A program that deliberately looks for it can still connect. Measured on
-  the owner's machine: the X server accepts any program run by the user, and hiding its socket file and access key
-  did not stop that. A separate network namespace did, but would normally cut the apps off from the internet.
+- Apps get a private message bus and a private runtime folder, and are not told about the main display or bus. This
+  prevents accidental crossing only: a program that deliberately looks for either can still connect.
+- Stronger blocking was tried and dropped. A bubblewrap wrapper stopped Chrome from starting, and the main X server
+  stayed reachable anyway because it accepts any program run by the user. Only a separate network namespace blocked
+  it, which would normally cut the apps off from the internet.
 - Because apps have the user's files, a wrong action can change or delete real files, and apps can read saved keys.
 
 The documentation must state the last two points plainly.
@@ -166,6 +179,9 @@ All carry the `desktop_` prefix.
 `find_text`, `wait_for_text`, `wait_for_foreground`, `user_state`, the 2 terminal-tab tools, 3 tray tools, 3 wake
 tools and 4 watch tools.
 
+Some editors do not expose their text to accessibility (NotepadNext, for example). There the agent confirms its work
+from a screenshot. Text search in screenshots needs OCR and waits for a later step.
+
 Tools left out are not offered to the agent at all. (Call: a missing tool is clearer than one that always fails.)
 
 Where a Windows result has a field with no Linux equivalent, the field stays and is null. Coordinates are pixels on
@@ -177,7 +193,9 @@ and cannot see the user's open windows.
 - **`src/FlaUI.Mcp.Shared`** (`net10.0`): the lease format, rate limit, audit, input decision pipeline, app policy,
   redaction rules, error codes, tool response format and log events. Moved from the Windows projects, not copied.
   A text search found no direct Windows calls in most of these files; the plan must confirm it by building. Moves
-  must not change behaviour or namespaces.
+  must not change behaviour or namespaces. The peer reviewer (agy) advised proving Linux in isolation and extracting
+  shared code later. This design shares the safety rules from the start and nothing else, so there is never a second
+  copy of them. (Call.)
 - **`src/FlaUI.Mcp.Linux`** (`net10.0`, linux-x64): the Linux server, also producing a `flaui-mcp` command.
 - The Windows projects reference the shared one and are otherwise unchanged.
 
@@ -193,7 +211,7 @@ Inside the Linux server, four parts with separate jobs:
 Steps 2 to 5 should be able to replace window control and input without touching accessibility or the tools. Do not
 build anything for those steps now.
 
-**Needs on the machine:** Sway, `grim`, `wl-clipboard`, bubblewrap and the accessibility service. If one is missing,
+**Needs on the machine:** Sway, `grim`, `wl-clipboard` and the accessibility service. If one is missing,
 the first launch fails and names the package to install.
 
 **Click position:** the window's position from Sway, plus its content offset, plus the element's position within the
@@ -213,7 +231,7 @@ window. Ignoring the title bar offset sent test clicks to the wrong control.
 
 On the owner's machine, from a real agent session:
 
-1. "Open the text editor, write a paragraph and save it in my Documents" works, with the desktop visible, while the
+1. "Open NotepadNext, write a paragraph and save it in my Documents" works, with the desktop visible, while the
    user keeps typing in another window undisturbed.
 2. The agent opens Chrome, reads a page and clicks a link.
 3. Without a lease, typing is refused. A password manager is refused. A password field is hidden in both text and
