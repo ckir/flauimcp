@@ -319,4 +319,67 @@ public class InputGuardTests
         public StubLeaseProvider(InputLease? lease, DateTime w) { _lease = lease; _w = w; }
         public InputLease? Read(out DateTime lastWriteUtc) { lastWriteUtc = _w; return _lease; }
     }
+
+    private static readonly ActionTarget Notepad = new(nint.Zero, 0, "notepad", "Notepad");
+    private static readonly ActionTarget Terminal = new(nint.Zero, 0, "WindowsTerminal", "CASCADIA_HOSTING_WINDOW_CLASS");
+
+    [Fact]
+    public void PreflightInput_refuses_an_elevated_server_unless_it_opted_in()
+    {
+        var (g, _, _) = Build(ValidLease(), elevated: true);
+        Assert.Equal(ToolErrorCode.AccessDeniedIntegrity, Assert.Throws<ToolException>(() => g.PreflightInput(Notepad)).Code);
+        Build(ValidLease(), elevated: true, allowElevation: true).guard.PreflightInput(Notepad);
+    }
+
+    [Fact]
+    public void PreflightInput_refuses_a_locked_session()
+    {
+        var (g, _, env) = Build(ValidLease());
+        env.CanDeliver = false;
+        Assert.Equal(ToolErrorCode.InputDesktopUnavailable, Assert.Throws<ToolException>(() => g.PreflightInput(Notepad)).Code);
+    }
+
+    [Fact]
+    public void PreflightInput_refuses_when_the_budget_is_used_up()
+    {
+        var (g, _, _) = Build(ValidLease());
+        for (int i = 0; i < 60; i++) g.KeyType("x", Notepad);
+        Assert.Equal(ToolErrorCode.InputBudgetExceeded, Assert.Throws<ToolException>(() => g.PreflightInput(Notepad)).Code);
+    }
+
+    [Fact]
+    public void PreflightInput_into_a_terminal_needs_the_shells_cap()
+    {
+        var (g, _, _) = Build(ValidLease());
+        Assert.Equal(ToolErrorCode.SinkInterlocked, Assert.Throws<ToolException>(() => g.PreflightInput(Terminal)).Code);
+        Build(ValidLease(caps: new[] { "shells" })).guard.PreflightInput(Terminal);
+    }
+
+    [Fact]
+    public void A_drag_that_ends_in_a_terminal_needs_the_shells_cap()
+    {
+        var (g, sink, _) = Build(ValidLease());
+        var ex = Assert.Throws<ToolException>(() => g.MouseDrag(0, 0, 9, 9, "left", Notepad, Terminal));
+        Assert.Equal(ToolErrorCode.SinkInterlocked, ex.Code);
+        Assert.Empty(sink.Calls);
+    }
+
+    public static TheoryData<int, string> UnusableShellsLeases => new() { { 0, Sid }, { 1, "S-1-5-21-2" } };
+
+    [Theory, MemberData(nameof(UnusableShellsLeases))]
+    public void Text_mutation_in_a_terminal_ignores_an_expired_or_foreign_shells_lease(int minute, string sid)
+    {
+        var lease = new InputLease(new DateTime(2030, 1, 1, 0, minute, 0, DateTimeKind.Utc), sid, new[] { "shells" });
+        var (g, _, _) = Build(lease);
+        Assert.Equal(ToolErrorCode.SinkInterlocked, Assert.Throws<ToolException>(() => g.AuthorizeTextMutation(Terminal, "set_caret")).Code);
+        Assert.Equal(ToolErrorCode.SinkInterlocked, Assert.Throws<ToolException>(() => g.PreflightTextMutation(Terminal)).Code);
+    }
+
+    [Fact]
+    public void Text_mutation_in_a_terminal_is_permitted_with_a_valid_shells_lease()
+    {
+        var (g, _, _) = Build(ValidLease(caps: new[] { "shells" }));
+        g.PreflightTextMutation(Terminal);
+        g.AuthorizeTextMutation(Terminal, "set_caret");
+    }
 }

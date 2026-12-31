@@ -197,6 +197,8 @@ Start the server with `--redaction-rules <path>`. Omit the flag and the feature 
 | `namePattern` | Regex over the element's raw name. |
 
 - `version` must be `1`.
+- **Every condition you set must match.** A rule with both `automationId` and `namePattern` hides an element only when both match. To hide on either one, write two rules.
+- `automationId` and both patterns are **case-sensitive**. Start a pattern with `(?i)` to ignore case.
 - Rule names must be **unique** and non-empty.
 - **Maximum 64 rules.** More than that is a policy problem, not a configuration one.
 - Patterns compile as non-backtracking regexes, so a pathological pattern cannot hang the walk.
