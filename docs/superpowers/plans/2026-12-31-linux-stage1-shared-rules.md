@@ -148,6 +148,7 @@ public class WindowsPolicyAnswersTests
 ### Task 2: Move the 19 files
 
 **Files:**
+- Test: `test/FlaUI.Mcp.Tests/Interaction/WindowsPolicyAnswersTests.cs` (add one theory, before the move)
 - Create: `src/FlaUI.Mcp.Shared/FlaUI.Mcp.Shared.csproj`
 - Modify: `src/FlaUI.Mcp.Core/FlaUI.Mcp.Core.csproj`, `FlaUI.Mcp.slnx`
 - Move from `src/FlaUI.Mcp.Core/` to the same subfolder of `src/FlaUI.Mcp.Shared/`:
@@ -158,6 +159,28 @@ public class WindowsPolicyAnswersTests
 
 **Interfaces:**
 - Produces: assembly `FlaUI.Mcp.Shared` (`net10.0`) with every moved type under its existing `FlaUI.Mcp.Core.*` namespace.
+
+- [ ] **Step 0: Close gaps found in the Task 1 review.** Add this theory to the end of the test class, run the headless suite (10 new cases, all passing) and commit it alone: `test(policy): record near-miss and mixed-up list answers`
+
+```csharp
+    [Theory]
+    [InlineData("notepad", "")]
+    [InlineData("notepad", "   ")]
+    [InlineData("notepad", "ConsoleWindowClassEx")]
+    [InlineData("notepad", "cmd")]
+    [InlineData("notepad", "consent")]
+    [InlineData("notepad", "keepass")]
+    [InlineData("ConsoleWindowClass", null)]
+    public void Lists_match_whole_names_and_only_their_own_argument(string process, string? windowClass)
+        => Assert.Equal(ActionVerdict.Allowed, Classify(process, windowClass));
+
+    [Theory]
+    [InlineData("\tkeepass\r\n", ActionVerdict.Denied)]
+    [InlineData("\tcmd\r\n", ActionVerdict.Interlocked)]
+    [InlineData("\t\r\n", ActionVerdict.Denied)]
+    public void Any_whitespace_around_a_name_is_ignored(string process, ActionVerdict expected)
+        => Assert.Equal(expected, Classify(process, null));
+```
 
 - [ ] **Step 1: Create the project file**
 
@@ -180,7 +203,7 @@ public class WindowsPolicyAnswersTests
 
 - [ ] **Step 2: Move the files** with `git mv`, changing nothing in them.
 - [ ] **Step 3: Reference it.** Add `<ProjectReference Include="..\FlaUI.Mcp.Shared\FlaUI.Mcp.Shared.csproj" />` to Core in its own `ItemGroup`, and the project to the `/src/` folder of `FlaUI.Mcp.slnx`. Keep each file's existing byte order mark and line endings.
-- [ ] **Step 4: Check.** `git diff --cached -M --name-status` shows `R100` for all 19 files. The headless suite shows `missing [] new 0 CHANGED []` against the Task 1 result.
+- [ ] **Step 4: Check.** `git diff --cached -M --name-status` shows `R100` for all 19 files. The headless suite shows `missing [] new 0 CHANGED []` against the Step 0 result.
 - [ ] **Step 5: Commit** `refactor: move the safety rules to FlaUI.Mcp.Shared`
 
 ### Tasks 3 and 4: not written yet
