@@ -26,6 +26,9 @@ All notable changes to this project are documented here. This project adheres to
   `automationId` no longer loads.**
 - **A `null` entry in a redaction rules file is reported with its position.** It used to crash
   `check-redaction-rules`, and the server's refusal to start blamed a locked file.
+- **Messages about a redaction rules file name the rule and the setting to correct**, including a value of the wrong
+  type, a missing `version` and an invalid pattern. A file held open by another program no longer crashes
+  `check-redaction-rules`.
 - **A damaged lease file with a repeated key now reads as locked.** It used to cause an unexpected error; input was
   blocked either way.
 

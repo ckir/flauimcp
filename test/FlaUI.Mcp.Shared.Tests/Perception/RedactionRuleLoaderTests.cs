@@ -87,6 +87,20 @@ public class RedactionRuleLoaderTests : IDisposable
         { "version": 1, "rules": [ { "name": "r", "processName": "a", "automationId": " x " } ] }
         """))).AutomationId);
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("\"name\": null,")]
+    [InlineData("\"name\": \"\",")]
+    [InlineData("\"name\": \"  \",")]
+    public void A_missing_or_blank_rule_name_is_rejected_and_located(string name)
+    {
+        var message = Rejects(Write($$"""
+        { "version": 1, "rules": [ { {{name}} "processName": "a", "automationId": "x" } ] }
+        """)).Message;
+        Assert.Contains("at index 0", message, StringComparison.Ordinal);
+        Assert.Contains("'name' is required", message, StringComparison.Ordinal);
+    }
+
     [Fact] public void A_null_rule_is_rejected_and_located() =>
         Assert.Contains("at index 1", Rejects(Write("""
         { "version": 1, "rules": [ { "name": "ok", "processName": "a", "automationId": "x" }, null ] }
@@ -233,6 +247,67 @@ public class RedactionRuleLoaderTests : IDisposable
           "automationId": "x", "automationIdPattern": "x", "namePattern": "y" } ] }
         """)));
         Assert.True(rule.Matches("Contoso.Billing", () => "x", () => "y"));
+    }
+
+    /// A newer version may also change what a setting holds.
+    [Fact] public void An_unsupported_version_is_reported_before_changed_types() =>
+        Assert.Contains("version 2", Rejects(Write("""{ "version": 2, "rules": { "a": 1 } }""")).Message, StringComparison.Ordinal);
+
+    [Theory]
+    [InlineData("""{ "rules": [] }""")]
+    [InlineData("""{ "version": null, "rules": [] }""")]
+    public void A_missing_or_null_version_is_rejected(string json) =>
+        Assert.Contains("'version' is missing", Rejects(Write(json)).Message, StringComparison.Ordinal);
+
+    [Theory]
+    [InlineData("""{ "version": "1", "rules": [] }""", "'version' must be a whole number")]
+    [InlineData("""{ "version": 1.5, "rules": [] }""", "'version' must be a whole number")]
+    [InlineData("""{ "version": 1, "rules": {} }""", "'rules' must be a list")]
+    [InlineData("""{ "version": 1, "rules": [ 5 ] }""", "Rule at index 0")]
+    [InlineData("[]", "must be an object")]
+    [InlineData("null", "must be an object")]
+    public void A_setting_of_the_wrong_type_is_rejected_and_named(string json, string expected) =>
+        Assert.Contains(expected, Rejects(Write(json)).Message, StringComparison.Ordinal);
+
+    [Theory]
+    [InlineData("global", "\"true\"", "'global' must be true or false")]
+    [InlineData("global", "null", "'global' must be true or false")]
+    [InlineData("namePattern", "5", "'namePattern' must be text")]
+    [InlineData("automationIdPattern", "[]", "'automationIdPattern' must be text")]
+    [InlineData("automationId", "true", "'automationId' must be text")]
+    public void A_rule_setting_of_the_wrong_type_is_rejected_and_named(string setting, string value, string expected)
+    {
+        var message = Rejects(Write($$"""
+        { "version": 1, "rules": [ { "name": "typed", "processName": "a", "{{setting}}": {{value}} } ] }
+        """)).Message;
+        Assert.Contains("'typed'", message, StringComparison.Ordinal);
+        Assert.Contains(expected, message, StringComparison.Ordinal);
+    }
+
+    /// Half of a two-part character cannot be read as text.
+    [Theory]
+    [InlineData("""{ "version": 1, "rules": [ { "name": "a", "global": true, "namePattern": "\ud800" } ] }""")]
+    [InlineData("""{ "version": 1, "rules": [], "\ud800": 1 }""")]
+    public void Unreadable_text_is_rejected(string json) =>
+        Assert.Contains("parse", Rejects(Write(json)).Message, StringComparison.OrdinalIgnoreCase);
+
+    [Fact] public void A_null_text_setting_counts_as_not_set()
+    {
+        var rule = Assert.Single(RedactionRuleFile.Load(Write("""
+        { "version": 1, "rules": [ { "name": "r", "processName": null, "global": true,
+          "automationId": null, "automationIdPattern": null, "namePattern": "x" } ] }
+        """)));
+        Assert.True(rule.Matches("any", () => null, () => "x"));
+    }
+
+    [Fact] public void A_pattern_that_is_not_valid_is_not_blamed_on_unsupported_features()
+    {
+        var message = Rejects(Write("""
+        { "version": 1, "rules": [ { "name": "open", "global": true, "namePattern": "[unclosed" } ] }
+        """)).Message;
+        Assert.Contains("'open'", message, StringComparison.Ordinal);
+        Assert.Contains("not a valid pattern", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("Backreferences", message, StringComparison.Ordinal);
     }
 
     /// NonBacktracking cannot compile a backreference. Rejecting at LOAD is the whole point:

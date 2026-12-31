@@ -56,7 +56,7 @@ if (startupOptions.RedactionRules is not null)
         // The agent cannot read this: a server that refused to start has no tool surface. It is for the
         // HUMAN, out of band. Name both exits so recovery needs no guesswork.
         var msg = $"flaui-mcp: refusing to start — {ex.Message}\n" +
-                  "Fix the named rule, or remove --redaction-rules to start without rules.";
+                  $"Correct '{startupOptions.RedactionRules}', or remove --redaction-rules to start without rules.";
         Console.Error.WriteLine(msg);
         // This must reach a durable log, NOT stderr alone: an MCP child that exits takes its whole tool
         // surface with it, and the operator may never open stderr.

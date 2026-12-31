@@ -222,7 +222,7 @@ It always prints its results — it never withholds output to signal a problem. 
 | Exit | Meaning |
 |---|---|
 | `0` | File is valid **and** a running server is enforcing this exact file (content hashes match). |
-| `1` | File is missing or invalid. The message names the offending rule. |
+| `1` | File is missing, unreadable or invalid. The message says what to correct, and in which rule. |
 | `3` | Valid, and a server is running — but on a **different** file. Restart the server to pick this one up. |
 | `4` | Valid, a server is running, but enforcement cannot be determined (version skew, or its state file is unreadable). |
 | `5` | Valid, no server running. |

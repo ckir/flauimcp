@@ -106,6 +106,19 @@ public class CheckRedactionRulesCliTests : IDisposable
     }
 
     [Fact]
+    public void A_file_another_program_holds_open_exits_1_and_says_so()
+    {
+        var rules = ValidRuleFile();
+        using var held = new FileStream(rules, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        var outp = new StringWriter();
+
+        var code = CheckRedactionRulesCommand.Run(new[] { "check-redaction-rules", rules }, outp, NewInstancesDir());
+
+        Assert.Equal(1, code);
+        Assert.Contains("could not read", outp.ToString(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void Valid_file_live_instance_different_hash_exits_3_and_still_prints_results()
     {
         var ruleName = "distinct-rule-name";

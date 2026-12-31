@@ -9,7 +9,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 namespace FlaUI.Mcp.Core.Perception;
@@ -44,6 +43,10 @@ public sealed class RedactionRule
             // patterns at LOAD is the design, not a limitation to work around.
             return new Regex(pattern, RegexOptions.NonBacktracking | RegexOptions.CultureInvariant,
                              TimeSpan.FromMilliseconds(100));
+        }
+        catch (RegexParseException ex)
+        {
+            throw new RedactionConfigException($"Rule '{ruleName}': {field} is not a valid pattern ({ex.Message}).");
         }
         catch (Exception ex)
         {
@@ -88,28 +91,10 @@ public sealed class RedactionRule
 /// for.</summary>
 public sealed class RedactionConfigException(string message) : Exception(message);
 
-internal sealed record RuleDto(
-    [property: JsonPropertyName("name")] string? Name,
-    [property: JsonPropertyName("processName")] string? ProcessName,
-    [property: JsonPropertyName("global")] bool Global,
-    [property: JsonPropertyName("automationId")] string? AutomationId,
-    [property: JsonPropertyName("automationIdPattern")] string? AutomationIdPattern,
-    [property: JsonPropertyName("namePattern")] string? NamePattern);
-
-internal sealed record RuleFileDto(
-    [property: JsonPropertyName("version")] int Version,
-    [property: JsonPropertyName("rules")] List<RuleDto>? Rules);
-
 public static class RedactionRuleFile
 {
     public const int MaxRules = 64;
     private const int SupportedVersion = 1;
-
-    // The settings RuleFileDto and RuleDto read. A setting added to a DTO must be added here too, or a
-    // file that uses it is refused.
-    private static readonly string[] FileSettings = { "version", "rules" };
-    private static readonly string[] RuleSettings =
-        { "name", "processName", "global", "automationId", "automationIdPattern", "namePattern" };
 
     public static RedactionRule[] Load(string path)
     {
@@ -128,8 +113,6 @@ public static class RedactionRuleFile
     /// that diagnostic lie in BOTH directions: "in sync" when it is not, and "out of sync" when it is.</summary>
     public static RedactionRule[] Parse(byte[] bytes, string path)
     {
-        RuleFileDto? dto;
-        JsonElement root;
         try
         {
             // BOM-detecting decode, so a UTF-8 or UTF-16 BOM'd rule file behaves exactly as it did when
@@ -137,75 +120,95 @@ public static class RedactionRuleFile
             // raw bytes would turn a perfectly valid operator file into "could not parse".
             using var reader = new StreamReader(new MemoryStream(bytes), System.Text.Encoding.UTF8,
                                                 detectEncodingFromByteOrderMarks: true);
-            root = JsonSerializer.Deserialize<JsonElement>(reader.ReadToEnd());
-            dto = root.Deserialize<RuleFileDto>();
+            using var doc = JsonDocument.Parse(reader.ReadToEnd());
+            return ReadFile(doc.RootElement, $"'{path}'");
         }
-        catch (Exception ex) { throw new RedactionConfigException($"Could not parse '{path}': {ex.Message}"); }
+        catch (Exception ex) when (ex is not RedactionConfigException)
+        {
+            throw new RedactionConfigException($"Could not parse '{path}': {ex.Message}");
+        }
+    }
 
-        if (dto is null) throw new RedactionConfigException($"Could not parse '{path}': empty document.");
-        // A newer file may carry settings this build does not know, so its version is the useful complaint.
-        // With no version at all, a misspelt one is.
-        if (!root.TryGetProperty("version", out _)) CheckSettings(root, FileSettings, $"'{path}'");
-        if (dto.Version != SupportedVersion)
+    private static RedactionRule[] ReadFile(JsonElement root, string where)
+    {
+        // A newer file may carry settings, or types, this build does not know: its version is the useful complaint.
+        if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("version", out var v)
+            && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var number) && number != SupportedVersion)
             throw new RedactionConfigException(
-                $"Unsupported redaction rule file version {dto.Version} (this build supports {SupportedVersion}).");
+                $"Unsupported redaction rule file version {number} (this build supports {SupportedVersion}).");
 
-        CheckSettings(root, FileSettings, $"'{path}'");
+        var file = ReadSettings(root, where, "version", "rules");
+        if (!file.TryGetValue("version", out var version) || version.ValueKind == JsonValueKind.Null)
+            throw new RedactionConfigException($"{where}: 'version' is missing. Write \"version\": {SupportedVersion}.");
+        if (version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out _))
+            throw new RedactionConfigException($"{where}: 'version' must be a whole number. Write \"version\": {SupportedVersion}.");
+        if (!file.TryGetValue("rules", out var rules) || rules.ValueKind == JsonValueKind.Null)
+            throw new RedactionConfigException($"{where}: 'rules' is missing. Write \"rules\": [] if you want no rules.");
+        if (rules.ValueKind != JsonValueKind.Array)
+            throw new RedactionConfigException($"{where}: 'rules' must be a list, written [ ... ].");
 
-        var rules = dto.Rules ?? throw new RedactionConfigException(
-            $"'{path}': 'rules' is missing. Write \"rules\": [] if you want no rules.");
-        if (rules.Count > MaxRules)
+        int count = rules.GetArrayLength();
+        if (count > MaxRules)
             throw new RedactionConfigException(
-                $"{rules.Count} rules exceeds the maximum of {MaxRules}. More than {MaxRules} rules is a policy " +
+                $"{count} rules exceeds the maximum of {MaxRules}. More than {MaxRules} rules is a policy " +
                 "problem, not a configuration problem.");
 
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        var built = new List<RedactionRule>(rules.Count);
-        for (int i = 0; i < rules.Count; i++)
-        {
-            var r = rules[i];
-            if (r is null)
-                throw new RedactionConfigException($"Rule at index {i}: is null. Remove it or write a rule in its place.");
-            // Blank counts as not set: kept, it would match only a blank id and switch the whole rule off.
-            var automationId = string.IsNullOrWhiteSpace(r.AutomationId) ? null : r.AutomationId;
-            var label = string.IsNullOrWhiteSpace(r.Name) ? $"at index {i}" : $"'{r.Name}'";
-            CheckSettings(root.GetProperty("rules")[i], RuleSettings, $"Rule {label}");
-            if (string.IsNullOrWhiteSpace(r.Name))
-                throw new RedactionConfigException($"Rule {label}: 'name' is required and must be non-empty.");
-            if (!seen.Add(r.Name!))
-                throw new RedactionConfigException($"Rule '{r.Name}': duplicate rule name.");
-            if (r.Global && !string.IsNullOrEmpty(r.ProcessName))
-                throw new RedactionConfigException(
-                    $"Rule '{r.Name}': 'global' and 'processName' are mutually exclusive.");
-            if (!r.Global && string.IsNullOrWhiteSpace(r.ProcessName))
-                throw new RedactionConfigException(
-                    $"Rule '{r.Name}': needs 'processName', or 'global': true to opt into a machine-wide rule.");
-            if (automationId is null && string.IsNullOrEmpty(r.AutomationIdPattern)
-                && string.IsNullOrEmpty(r.NamePattern))
-                throw new RedactionConfigException(
-                    $"Rule '{r.Name}': needs at least one of automationId / automationIdPattern / namePattern. " +
-                    "A rule with no element predicate would redact an entire process.");
-
-            RejectBlankPattern(r.AutomationIdPattern, "automationIdPattern", label);
-            RejectBlankPattern(r.NamePattern, "namePattern", label);
-
-            // Trimmed: a padded name would load, never match, and silently redact nothing.
-            var processName = r.ProcessName?.Trim();
-            if (processName is not null && processName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-                throw new RedactionConfigException(
-                    $"Rule '{r.Name}': write 'processName' without '.exe'. '{processName}' would never match.");
-
-            built.Add(new RedactionRule(r.Name!, processName, r.Global,
-                                        automationId, r.AutomationIdPattern, r.NamePattern));
-        }
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        var built = new List<RedactionRule>(count);
+        foreach (var element in rules.EnumerateArray())
+            built.Add(ReadRule(element, built.Count, names));
         return built.ToArray();
     }
 
-    /// <summary>Refuse a setting this build does not know, or one set twice. The JSON reader skips the first
-    /// and keeps only the last of the second, so either would hide less than the operator wrote.</summary>
-    private static void CheckSettings(JsonElement obj, string[] known, string where)
+    private static RedactionRule ReadRule(JsonElement element, int index, HashSet<string> names)
     {
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var where = $"Rule at index {index}";
+        // Name the rule in every message below as soon as it has a name.
+        if (element.ValueKind == JsonValueKind.Object && element.TryGetProperty("name", out var n)
+            && n.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(n.GetString()))
+            where = $"Rule '{n.GetString()}'";
+
+        var settings = ReadSettings(element, where,
+            "name", "processName", "global", "automationId", "automationIdPattern", "namePattern");
+        var name = ReadText(settings, "name", where);
+        var processName = ReadText(settings, "processName", where);
+        var global = ReadFlag(settings, "global", where);
+        var automationId = ReadText(settings, "automationId", where);
+        // Blank counts as not set: kept, it would match only a blank id and switch the whole rule off.
+        if (string.IsNullOrWhiteSpace(automationId)) automationId = null;
+        var automationIdPattern = ReadPattern(settings, "automationIdPattern", where);
+        var namePattern = ReadPattern(settings, "namePattern", where);
+
+        if (string.IsNullOrWhiteSpace(name))
+            throw new RedactionConfigException($"{where}: 'name' is required and must be non-empty.");
+        if (!names.Add(name))
+            throw new RedactionConfigException($"{where}: duplicate rule name.");
+        if (global && !string.IsNullOrEmpty(processName))
+            throw new RedactionConfigException($"{where}: 'global' and 'processName' are mutually exclusive.");
+        if (!global && string.IsNullOrWhiteSpace(processName))
+            throw new RedactionConfigException(
+                $"{where}: needs 'processName', or 'global': true to opt into a machine-wide rule.");
+        if (automationId is null && automationIdPattern is null && namePattern is null)
+            throw new RedactionConfigException(
+                $"{where}: needs at least one of automationId / automationIdPattern / namePattern. " +
+                "A rule with no element predicate would redact an entire process.");
+
+        // Trimmed: a padded name would load, never match, and silently redact nothing.
+        processName = processName?.Trim();
+        if (processName is not null && processName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            throw new RedactionConfigException(
+                $"{where}: write 'processName' without '.exe'. '{processName}' would never match.");
+
+        return new RedactionRule(name, processName, global, automationId, automationIdPattern, namePattern);
+    }
+
+    /// <summary>Read an object's settings, refusing one this build does not know or one set twice. Skipping
+    /// either would hide less than the operator wrote.</summary>
+    private static Dictionary<string, JsonElement> ReadSettings(JsonElement obj, string where, params string[] known)
+    {
+        if (obj.ValueKind != JsonValueKind.Object)
+            throw new RedactionConfigException($"{where}: must be an object, written {{ ... }}.");
+        var settings = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
         foreach (var setting in obj.EnumerateObject())
         {
             if (!known.Contains(setting.Name, StringComparer.Ordinal))
@@ -215,17 +218,38 @@ public static class RedactionRuleFile
                     $"{where}: unknown setting '{setting.Name}'. " +
                     (meant is not null ? $"Did you mean '{meant}'?" : $"Remove it, or use one of: {string.Join(", ", known)}."));
             }
-            if (!seen.Add(setting.Name))
+            if (!settings.TryAdd(setting.Name, setting.Value))
                 throw new RedactionConfigException($"{where}: '{setting.Name}' is set more than once. Keep only one.");
         }
+        return settings;
     }
 
-    // An empty pattern counts as not set. One of only spaces would match almost nothing and, because every
-    // condition must match, switch the whole rule off.
-    private static void RejectBlankPattern(string? pattern, string field, string label)
+    // null counts as not set.
+    private static string? ReadText(Dictionary<string, JsonElement> settings, string key, string where)
     {
-        if (!string.IsNullOrEmpty(pattern) && string.IsNullOrWhiteSpace(pattern))
-            throw new RedactionConfigException(
-                $"Rule {label}: '{field}' contains only spaces. Write a pattern or remove the setting.");
+        if (!settings.TryGetValue(key, out var value) || value.ValueKind == JsonValueKind.Null) return null;
+        return value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : throw new RedactionConfigException($"{where}: '{key}' must be text in quotes.");
+    }
+
+    private static bool ReadFlag(Dictionary<string, JsonElement> settings, string key, string where)
+    {
+        if (!settings.TryGetValue(key, out var value)) return false;
+        return value.ValueKind is JsonValueKind.True or JsonValueKind.False
+            ? value.GetBoolean()
+            : throw new RedactionConfigException($"{where}: '{key}' must be true or false, without quotes.");
+    }
+
+    // An empty pattern counts as not set. A blank one would match almost nothing and, because every
+    // condition must match, switch the whole rule off.
+    private static string? ReadPattern(Dictionary<string, JsonElement> settings, string key, string where)
+    {
+        var pattern = ReadText(settings, key, where);
+        if (string.IsNullOrEmpty(pattern)) return null;
+        return !string.IsNullOrWhiteSpace(pattern)
+            ? pattern
+            : throw new RedactionConfigException(
+                $"{where}: '{key}' contains only spaces or tabs. Write a pattern or remove the setting.");
     }
 }

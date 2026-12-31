@@ -33,7 +33,13 @@ public static class CheckRedactionRulesCommand
             return 1;
         }
 
-        byte[] bytes = File.ReadAllBytes(path);
+        byte[] bytes;
+        try { bytes = File.ReadAllBytes(path); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            outp.WriteLine($"Could not read '{path}': {ex.Message}");
+            return 1;
+        }
         var sha = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
 
         RedactionRule[] rules;
