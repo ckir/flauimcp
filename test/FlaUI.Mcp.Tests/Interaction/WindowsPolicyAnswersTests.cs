@@ -99,4 +99,22 @@ public class WindowsPolicyAnswersTests
         Assert.Equal(ActionVerdict.Denied, Classify(name, null));
         Assert.Equal(ActionVerdict.Denied, Classify(name, "Notepad"));
     }
+
+    [Theory]
+    [InlineData("notepad", "")]
+    [InlineData("notepad", "   ")]
+    [InlineData("notepad", "ConsoleWindowClassEx")]
+    [InlineData("notepad", "cmd")]
+    [InlineData("notepad", "consent")]
+    [InlineData("notepad", "keepass")]
+    [InlineData("ConsoleWindowClass", null)]
+    public void Lists_match_whole_names_and_only_their_own_argument(string process, string? windowClass)
+        => Assert.Equal(ActionVerdict.Allowed, Classify(process, windowClass));
+
+    [Theory]
+    [InlineData("\tkeepass\r\n", ActionVerdict.Denied)]
+    [InlineData("\tcmd\r\n", ActionVerdict.Interlocked)]
+    [InlineData("\t\r\n", ActionVerdict.Denied)]
+    public void Any_whitespace_around_a_name_is_ignored(string process, ActionVerdict expected)
+        => Assert.Equal(expected, Classify(process, null));
 }
