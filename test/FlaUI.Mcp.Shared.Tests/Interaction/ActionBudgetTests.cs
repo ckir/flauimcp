@@ -5,6 +5,9 @@
 // https://polyformproject.org/licenses/noncommercial/1.0.0/
 
 using System;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using FlaUI.Mcp.Core.Interaction;
 using Xunit;
 
@@ -67,5 +70,55 @@ public class ActionBudgetTests
         Assert.True(b.TryConsume((nint)1, T(0), leaseWriteUtc: T(0)));   // exhaust the single slot under lease@T0
         Assert.False(b.HasFreeSlot((nint)1, T(1), leaseWriteUtc: T(0))); // same lease -> still exhausted
         Assert.True(b.HasFreeSlot((nint)1, T(1), leaseWriteUtc: T(2)));  // fresh unlock (newer write) -> budget considered free
+    }
+
+    [Fact]
+    public void Two_windows_spend_together_or_not_at_all()
+    {
+        var b = new ActionBudget(2, 60);
+        Assert.True(b.TryConsume(1, T(0), T(0)));
+        Assert.True(b.TryConsume(1, T(0), T(0), also: 2));       // 1 is now full, 2 has one left
+        Assert.False(b.TryConsume(1, T(1), T(0), also: 2));
+        Assert.False(b.TryConsume(2, T(1), T(0), also: 1));
+        Assert.Equal(1, b.Remaining(2, T(1), T(0)));             // the refusals cost window 2 nothing
+    }
+
+    [Fact]
+    public void The_same_window_twice_spends_once()
+    {
+        var b = new ActionBudget(2, 60);
+        Assert.True(b.TryConsume(1, T(0), T(0), also: 1));
+        Assert.Equal(1, b.Remaining(1, T(0), T(0)));
+    }
+
+    [Theory]
+    [InlineData(1, 2)]
+    [InlineData(2, 1)]
+    public void Two_windows_report_the_lower_count_and_the_longer_wait(int start, int end)
+    {
+        var b = new ActionBudget(1, 60);
+        Assert.True(b.TryConsume(1, T(0), T(0)));
+        Assert.True(b.TryConsume(2, T(20), T(0)));
+        Assert.Equal(50, b.SecondsUntilFreeSlot(start, T(30), end));   // 30 s for window 1, 50 s for window 2
+        Assert.Equal(0, b.Remaining(start, T(70), T(0), end));         // window 1 is free again, window 2 is not
+        Assert.False(b.HasFreeSlot(start, T(70), T(0), end));
+        Assert.Equal(10, b.SecondsUntilFreeSlot(start, T(70), end));
+    }
+
+    [Fact]
+    public async Task Parallel_drags_cannot_overrun_the_window_they_end_in()
+    {
+        const int threads = 4, each = 5000, max = 10000;         // twice as many attempts as slots
+        var b = new ActionBudget(max, 60);
+        int allowed = 0;
+        using var start = new Barrier(threads);  // all at once, so they really collide
+        var workers = Enumerable.Range(0, threads).Select(t => Task.Factory.StartNew(() =>
+        {
+            start.SignalAndWait();
+            for (int i = 0; i < each; i++)
+                if (b.TryConsume(100 + t, T(0), T(0), also: 1)) Interlocked.Increment(ref allowed);
+        }, TaskCreationOptions.LongRunning)).ToArray();
+        await Task.WhenAll(workers);
+        Assert.Equal(max, allowed);
     }
 }

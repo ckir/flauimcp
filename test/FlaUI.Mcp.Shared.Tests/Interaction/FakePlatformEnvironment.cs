@@ -17,7 +17,9 @@ public sealed class FakePlatformEnvironment : IPlatformEnvironment
 
     public PointTarget RootResult { get; set; }
     public nint GetForegroundRoot() => ForegroundRoot;
-    public PointTarget HitTestRoot(int x, int y) => PointResult;
+    public PointTarget HitTestRoot(int x, int y) => HitTest?.Invoke(x, y) ?? PointResult;
+    /// <summary>Set when different points belong to different windows.</summary>
+    public System.Func<int, int, PointTarget>? HitTest { get; set; }
     public PointTarget ResolveRoot(nint root) => RootResult;
     public SessionInputState SessionState() => new(CanDeliver);
 }

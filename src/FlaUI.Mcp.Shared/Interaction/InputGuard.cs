@@ -45,18 +45,21 @@ public sealed class InputGuard
     /// second deny-list target for a drag (its drop endpoint) — both endpoints must pass the deny-list.</summary>
     private void Authorize(ActionTarget primary, string action, int payloadLength, ActionTarget? secondary = null)
     {
-        try { AuthorizeCore(primary, action, payloadLength, secondary); }
-        catch (ToolException ex) { EmitDecision(primary, action, false, ex.Code.ToString()); throw; }
-        EmitDecision(primary, action, true, null);
+        DateTime leaseWrite = default;
+        try { AuthorizeCore(primary, action, payloadLength, secondary, ref leaseWrite); }
+        catch (ToolException ex) { EmitDecision(primary, action, false, ex.Code.ToString(), leaseWrite, secondary); throw; }
+        EmitDecision(primary, action, true, null, leaseWrite, secondary);
     }
 
     // spec §5.2 input.decision (plan "Spec adjustments" 5: lease state is visible as code InputNotLeased).
-    private void EmitDecision(ActionTarget primary, string action, bool allowed, string? code) =>
+    private void EmitDecision(ActionTarget primary, string action, bool allowed, string? code, DateTime leaseWrite,
+        ActionTarget? secondary) =>
         LogEvent.Emit(_log, LogLevel.Information, "input.decision",
             LogEvent.F("action", action), LogEvent.F("allowed", allowed), LogEvent.F("code", code),
-            LogEvent.F("budgetLeft", _budget.Remaining(primary.Root, _clock())));
+            LogEvent.F("budgetLeft", _budget.Remaining(primary.Root, _clock(), leaseWrite, secondary?.Root)));
 
-    private void AuthorizeCore(ActionTarget primary, string action, int payloadLength, ActionTarget? secondary = null)
+    private void AuthorizeCore(ActionTarget primary, string action, int payloadLength, ActionTarget? secondary,
+        ref DateTime leaseWrite)
     {
         if (_isElevated && !_allowElevation)
             throw new ToolException(ToolErrorCode.AccessDeniedIntegrity,
@@ -64,7 +67,7 @@ public sealed class InputGuard
                 "restart without elevation, or pass --unsafe-allow-elevation if you accept the risk");
 
         var now = _clock();
-        var lease = _leases.Read(out var leaseWrite);
+        var lease = _leases.Read(out leaseWrite);
         if (lease is null || !lease.IsValidNow(now, _currentSid))
             throw new ToolException(ToolErrorCode.InputNotLeased,
                 "Synthetic input is locked. No unexpired lease for this user.",
@@ -78,15 +81,18 @@ public sealed class InputGuard
                 "The interactive input desktop is unavailable (locked / disconnected / secure desktop).",
                 "connect and unlock the session, then retry");
 
-        if (!_budget.TryConsume(primary.Root, now, leaseWrite))
-            throw new ToolException(ToolErrorCode.InputBudgetExceeded,
-                $"Synthetic-input rate limit exceeded for this window. Retry in ~{_budget.SecondsUntilFreeSlot(primary.Root, now)}s.",
-                "wait for the window to clear, or re-grant the lease with `flaui-mcp unlock` to reset the budget");
+        // A drag into another window is input there too, so it counts against both.
+        if (!_budget.TryConsume(primary.Root, now, leaseWrite, secondary?.Root))
+            throw OverBudget(primary.Root, secondary?.Root, now);
 
         _audit.Record(primary.Root, primary.Pid, primary.ProcessName, action, payloadLength, primary.Element);
         if (secondary is { } drop)
             _audit.Record(drop.Root, drop.Pid, drop.ProcessName, action + "-drop", 1, drop.Element);
     }
+
+    private ToolException OverBudget(nint root, nint? dropRoot, DateTime now) => new(ToolErrorCode.InputBudgetExceeded,
+        $"Synthetic-input rate limit exceeded for this window. Retry in ~{_budget.SecondsUntilFreeSlot(root, now, dropRoot)}s.",
+        "wait for the window to clear, or re-grant the lease with `flaui-mcp unlock` to reset the budget");
 
     // was: CheckTarget(ActionTarget target, InputLease lease) — now lease-agnostic; caller resolves the cap.
     private void CheckTarget(ActionTarget target, bool hasShellsCap)
@@ -107,9 +113,11 @@ public sealed class InputGuard
     /// desktop_paste_text calls this to fail-closed BEFORE it mutates the clipboard, so a paste that
     /// will be refused never clobbers the user's clipboard. The subsequent KeyChord re-runs the full
     /// Authorize (idempotent re-check + budget consume + audit). A refusal here ends the action, so it is
-    /// logged as the decision; a pass is not, because Authorize logs the one that counts.</summary>
-    public void PreflightInput(ActionTarget target, string action)
+    /// logged as the decision; a pass is not, because Authorize logs the one that counts. `secondary` is a
+    /// drag's end point, checked the same way.</summary>
+    public void PreflightInput(ActionTarget target, string action, ActionTarget? secondary = null)
     {
+        DateTime leaseWrite = default;
         try
         {
             if (_isElevated && !_allowElevation)
@@ -118,25 +126,24 @@ public sealed class InputGuard
                     "restart without elevation, or pass --unsafe-allow-elevation if you accept the risk");
 
             var now = _clock();
-            var lease = _leases.Read(out var leaseWrite);
+            var lease = _leases.Read(out leaseWrite);
             if (lease is null || !lease.IsValidNow(now, _currentSid))
                 throw new ToolException(ToolErrorCode.InputNotLeased,
                     "Synthetic input is locked. No unexpired lease for this user.",
                     "run `flaui-mcp unlock --minutes N` on the host to enable input");
 
             CheckTarget(target, lease.HasCapability("shells"));
+            if (secondary is { } s) CheckTarget(s, lease.HasCapability("shells"));
 
             if (!_env.SessionState().CanDeliverInput)
                 throw new ToolException(ToolErrorCode.InputDesktopUnavailable,
                     "The interactive input desktop is unavailable (locked / disconnected / secure desktop).",
                     "connect and unlock the session, then retry");
 
-            if (!_budget.HasFreeSlot(target.Root, now, leaseWrite))
-                throw new ToolException(ToolErrorCode.InputBudgetExceeded,
-                    $"Synthetic-input rate limit exceeded for this window. Retry in ~{_budget.SecondsUntilFreeSlot(target.Root, now)}s.",
-                    "wait for the window to clear, or re-grant the lease with `flaui-mcp unlock` to reset the budget");
+            if (!_budget.HasFreeSlot(target.Root, now, leaseWrite, secondary?.Root))
+                throw OverBudget(target.Root, secondary?.Root, now);
         }
-        catch (ToolException ex) { EmitDecision(target, action, false, ex.Code.ToString()); throw; }
+        catch (ToolException ex) { EmitDecision(target, action, false, ex.Code.ToString(), leaseWrite, secondary); throw; }
     }
 
     public void KeyType(string text, ActionTarget target, int interKeyDelayMs = 0)

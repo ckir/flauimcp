@@ -69,17 +69,60 @@ public class InputDecisionLoggingTests
     }
 
     [Fact]
+    public void A_drag_refused_for_its_end_windows_budget_logs_that_nothing_is_left()
+    {
+        var env = new FakePlatformEnvironment { ForegroundRoot = nint.Zero };
+        var log = new CapturingLogger<InputGuard>();
+        var budget = new ActionBudget(1, 60);
+        budget.TryConsume(2, Now, default);
+        var lease = new InputLease(Now.AddMinutes(1), Sid, Array.Empty<string>());
+        var guard = new InputGuard(new RecordingSyntheticInput(env), env, new LeaseStub(lease),
+            budget, new InputAudit(TextWriter.Null), TestAppPolicy.Instance,
+            currentSid: Sid, isElevated: false, allowElevation: false, clock: () => Now, logger: log);
+        ActionTarget start = new(1, 0, "notepad", "Notepad"), end = new(2, 0, "explorer", "CabinetWClass");
+
+        Assert.Contains("~60s", Assert.Throws<ToolException>(() => guard.MouseDrag(0, 0, 9, 9, "left", start, end)).Message);
+        Assert.Contains("~60s", Assert.Throws<ToolException>(() => guard.PreflightInput(start, "drag", end)).Message);
+
+        var decisions = log.Inner.Events.Select(e => e.State).Where(s => s.Event == "input.decision").ToList();
+        Assert.Equal(2, decisions.Count);
+        Assert.All(decisions, d => Assert.Equal(0, d.Fields.Single(f => f.Key == "budgetLeft").Value));
+    }
+
+    /// A new unlock resets the budget, so a refusal right after it must not report the old count.
+    [Fact]
+    public void A_refusal_after_a_new_unlock_logs_the_full_budget()
+    {
+        var env = new FakePlatformEnvironment { CanDeliver = false, ForegroundRoot = nint.Zero };
+        var log = new CapturingLogger<InputGuard>();
+        var budget = new ActionBudget(2, 60);
+        budget.TryConsume(nint.Zero, Now, Now.AddMinutes(-2));
+        var lease = new InputLease(Now.AddMinutes(1), Sid, Array.Empty<string>());
+        var guard = new InputGuard(new RecordingSyntheticInput(env), env, new LeaseStub(lease, Now.AddMinutes(-1)),
+            budget, new InputAudit(TextWriter.Null), TestAppPolicy.Instance,
+            currentSid: Sid, isElevated: false, allowElevation: false, clock: () => Now, logger: log);
+        var target = new ActionTarget(nint.Zero, 0, "notepad", "Notepad");
+
+        Assert.Throws<ToolException>(() => guard.KeyType("hi", target));
+        Assert.Throws<ToolException>(() => guard.PreflightInput(target, "click"));
+
+        var decisions = log.Inner.Events.Select(e => e.State).Where(s => s.Event == "input.decision").ToList();
+        Assert.Equal(2, decisions.Count);
+        Assert.All(decisions, d => Assert.Equal(2, d.Fields.Single(f => f.Key == "budgetLeft").Value));
+    }
+
+    [Fact]
     public void Remaining_counts_down_and_prunes_expired_hits()
     {
         var b = new ActionBudget(3, 60);
-        Assert.Equal(3, b.Remaining(1, Now));
+        Assert.Equal(3, b.Remaining(1, Now, default));
         b.TryConsume(1, Now, default);
-        Assert.Equal(2, b.Remaining(1, Now));
-        Assert.Equal(3, b.Remaining(1, Now.AddSeconds(61)));
+        Assert.Equal(2, b.Remaining(1, Now, default));
+        Assert.Equal(3, b.Remaining(1, Now.AddSeconds(61), default));
     }
 
-    private sealed class LeaseStub(InputLease? lease) : ILeaseProvider
+    private sealed class LeaseStub(InputLease? lease, DateTime written = default) : ILeaseProvider
     {
-        public InputLease? Read(out DateTime lastWriteUtc) { lastWriteUtc = default; return lease; }
+        public InputLease? Read(out DateTime lastWriteUtc) { lastWriteUtc = written; return lease; }
     }
 }

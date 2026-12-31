@@ -36,6 +36,7 @@ Stages 0 and 1 can start now. Each later stage gets exact files, names and tests
 - Do first: ROADMAP B10, one input action at a time, for Windows and Linux.
 - The shared code uses window number 0 for "no window". Sway windows need a real, unique number: if two windows both report 0, the check just before sending input sees no change.
 - Found by agy's Stage 1 review, for the shared lease code on Linux: write the lease to a temporary file and rename it, because a read during a write sees an empty file (it then refuses input); create its folder and file for the user only; and translate the parsed keys, which are Windows key codes.
+- Also from that review: decide where the lease file lives (the current folder survives a reboot; a lease stays limited by its expiry time), and reword the refusal texts that name Windows things such as UAC.
 - `unlock` and `lock` on Linux, accessibility actions, typing, clicking, dragging, clipboard and screenshots.
 - Done when: every refusal in section 6 of the design has a test, and typing and clicking pass 20 repeats.
 

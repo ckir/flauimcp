@@ -364,6 +364,50 @@ public class InputGuardTests
         Assert.Empty(sink.Calls);
     }
 
+    [Fact]
+    public void PreflightInput_checks_where_a_drag_ends()
+    {
+        var (g, _, _) = Build(ValidLease());
+        Assert.Equal(ToolErrorCode.SinkInterlocked,
+            Assert.Throws<ToolException>(() => g.PreflightInput(Notepad, "drag", Terminal)).Code);
+        for (int i = 0; i < 60; i++) g.KeyType("x", Notepad);
+        Assert.Equal(ToolErrorCode.InputBudgetExceeded,
+            Assert.Throws<ToolException>(() => g.PreflightInput(OtherWindow, "drag", Notepad)).Code);
+    }
+
+    private static readonly ActionTarget OtherWindow = new(7, 0, "explorer", "CabinetWClass");
+
+    [Fact]
+    public void A_drag_counts_against_the_window_it_ends_in()
+    {
+        var (g, sink, env) = Build(ValidLease());
+        env.HitTest = (x, _) => new PointTarget(x == 0 ? OtherWindow.Root : Notepad.Root, null, null);
+        for (int i = 0; i < 59; i++) g.KeyType("x", Notepad);
+        g.MouseDrag(0, 0, 9, 9, "left", OtherWindow, Notepad);
+        int sent = sink.Calls.Count;
+        Assert.Equal(ToolErrorCode.InputBudgetExceeded,
+            Assert.Throws<ToolException>(() => g.MouseDrag(0, 0, 9, 9, "left", OtherWindow, Notepad)).Code);
+        Assert.Equal(sent, sink.Calls.Count);
+    }
+
+    [Fact]
+    public void A_drag_within_one_window_counts_once()
+    {
+        var (g, _, _) = Build(ValidLease());
+        for (int i = 0; i < 60; i++) g.MouseDrag(0, 0, 9, 9, "left", Notepad, Notepad);
+        Assert.Throws<ToolException>(() => g.MouseDrag(0, 0, 9, 9, "left", Notepad, Notepad));
+    }
+
+    [Fact]
+    public void A_drag_refused_for_the_end_windows_budget_costs_the_start_window_nothing()
+    {
+        var budget = new ActionBudget(maxPerWindow: 1, windowSeconds: 60);
+        var (g, _, _) = BuildWithAudit(ValidLease(), budget: budget);
+        Assert.True(budget.TryConsume(Notepad.Root, Now, default));
+        Assert.Throws<ToolException>(() => g.MouseDrag(0, 0, 9, 9, "left", OtherWindow, Notepad));
+        Assert.True(budget.HasFreeSlot(OtherWindow.Root, Now, default));
+    }
+
     public static TheoryData<int, string> UnusableShellsLeases => new() { { 0, Sid }, { 1, "S-1-5-21-2" } };
 
     [Theory, MemberData(nameof(UnusableShellsLeases))]

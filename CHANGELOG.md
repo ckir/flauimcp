@@ -36,6 +36,8 @@ All notable changes to this project are documented here. This project adheres to
 - **A malformed key chord is refused instead of guessed.** `Ctrl++S`, `S+`, `F 5` and `F05` used to press a key; they now
   return `InvalidArguments`, as documented.
 - **A refused paste, and any input refused while the overlay is on, now appears in the server log** as `input.decision`.
+- **A drag into another window now also counts against that window's limit of 60 actions a minute.** Only the window it
+  started in was counted. With the overlay on, a drag refused because of where it ends no longer flashes first.
 - **A damaged lease file with a repeated key now reads as locked.** It used to cause an unexpected error; input was
   blocked either way.
 
