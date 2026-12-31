@@ -4,7 +4,7 @@
 
 **Goal:** Put the safety rules in one project that both the Windows and the Linux server use, with no change on Windows.
 
-**Architecture:** 19 files move unchanged from `FlaUI.Mcp.Core` to a new `net10.0` project, `FlaUI.Mcp.Shared`, which Core references. Afterwards the app lists become something each server supplies.
+**Architecture:** 19 files move unchanged from `FlaUI.Mcp.Core` to a new `net10.0` project, `FlaUI.Mcp.Shared`, which Core references. Then the app lists become something each server supplies.
 
 **Tech Stack:** .NET 10, xUnit 2.9.3.
 
@@ -206,9 +206,201 @@ public class WindowsPolicyAnswersTests
 - [ ] **Step 4: Check.** `git diff --cached -M --name-status` shows `R100` for all 19 files. The headless suite shows `missing [] new 0 CHANGED []` against the Step 0 result.
 - [ ] **Step 5: Commit** `refactor: move the safety rules to FlaUI.Mcp.Shared`
 
-### Tasks 3 and 4: not written yet
+### Task 3: Let each server supply its app lists
 
-- Task 3: let each server supply its app lists. The approach is an open choice for the owner.
-- Task 4: run the shared tests on Linux with plain `dotnet test`, and add that to CI.
+**Files:**
+- Create: `src/FlaUI.Mcp.Shared/Interaction/AppPolicy.cs`, `src/FlaUI.Mcp.Core/Interaction/WindowsAppPolicy.cs`, `test/FlaUI.Mcp.Tests/Interaction/AppPolicyTests.cs`, `test/FlaUI.Mcp.Tests/Interaction/TestAppPolicy.cs`
+- Move back to Core as thin wrappers: `Interaction/ActionPolicy.cs`, `Perception/PerceptionPolicy.cs` (from `src/FlaUI.Mcp.Shared/` to `src/FlaUI.Mcp.Core/`)
+- Modify: `src/FlaUI.Mcp.Shared/Interaction/InputGuard.cs`, `src/FlaUI.Mcp.Server/Program.cs`
+- Modify (constructor call only): `test/FlaUI.Mcp.Tests/Interaction/InputToolsTests.cs`, `test/FlaUI.Mcp.Tests/Logging/InputDecisionLoggingTests.cs`, `test/FlaUI.Mcp.Tests/Tray/TrayDesktopTests.cs`, `test/FlaUI.Mcp.Tests/Tray/TrayRightClickTests.cs`
+- Modify: `test/FlaUI.Mcp.Tests/Interaction/InputGuardTests.cs`
 
-They are written against the code that exists once Task 2 is committed.
+**Interfaces (produced), all in namespace `FlaUI.Mcp.Core.Interaction`:**
+
+```csharp
+public enum ActionVerdict { Allowed, Interlocked, Denied }   // moves from ActionPolicy.cs to AppPolicy.cs
+
+public sealed record AppLists
+{
+    public required IReadOnlyCollection<string> CredentialStores { get; init; }  // cannot be read or operated
+    public required IReadOnlyCollection<string> Terminals { get; init; }         // need the shells capability
+    public IReadOnlyCollection<string> SystemPrompts { get; init; } = [];         // can be read, not operated
+    public IReadOnlyCollection<string> TerminalWindowClasses { get; init; } = []; // need the shells capability
+}
+
+public sealed class AppPolicy
+{
+    public AppPolicy(AppLists lists);
+    public bool IsReadDenied(string? processName);
+    public ActionVerdict Classify(string? processName, string? windowClass);
+}
+
+public static class WindowsAppPolicy { public static AppPolicy Instance { get; } }   // in Core
+```
+
+- `InputGuard`'s constructor gains a required `AppPolicy policy` directly after `InputAudit audit`, checked with `ArgumentNullException.ThrowIfNull`. It has no default and no fallback.
+- `ActionPolicy.Classify` and `PerceptionPolicy.IsDenied` keep their signatures and only call `WindowsAppPolicy.Instance`.
+
+**Rules `AppPolicy` must keep**
+- The matching logic is today's `Classify` and `IsDenied`, unchanged in order and result.
+- It copies the lists when constructed: entries trimmed, blank and null entries dropped, compared with `StringComparer.OrdinalIgnoreCase`.
+- If `CredentialStores` or `Terminals` is null, or empty after that clean-up, it blocks everything: `IsReadDenied` is always true and `Classify` is always `Denied`.
+- The two explanatory comments (F5 fail-closed in `Classify`; "AN UNIDENTIFIABLE PROCESS IS DENIED" on `IsDenied`) move with the logic. The comment naming "Win+R / browser address bar" is copied as it is; correcting it is not part of this task.
+
+- [ ] **Step 1: Write the failing tests.** `TestAppPolicy.cs` (licence header, then):
+
+```csharp
+using FlaUI.Mcp.Core.Interaction;
+
+namespace FlaUI.Mcp.Tests.Interaction;
+
+/// <summary>A small policy for tests of shared code, which cannot use the Windows lists.</summary>
+internal static class TestAppPolicy
+{
+    public static AppPolicy Instance { get; } = new(new AppLists
+    {
+        CredentialStores = ["keepass"],
+        Terminals = ["windowsterminal"],
+        SystemPrompts = ["consent"],
+        TerminalWindowClasses = ["CASCADIA_HOSTING_WINDOW_CLASS"],
+    });
+}
+```
+
+`AppPolicyTests.cs` (licence header, then):
+
+```csharp
+using System.Collections.Generic;
+using FlaUI.Mcp.Core.Interaction;
+using Xunit;
+
+namespace FlaUI.Mcp.Tests.Interaction;
+
+public class AppPolicyTests
+{
+    private static AppPolicy Policy(string[]? stores, string[]? terminals) =>
+        new(new AppLists { CredentialStores = stores!, Terminals = terminals! });
+
+    public static TheoryData<string[]?, string[]?> MissingRequiredLists => new()
+    {
+        { null, ["term"] }, { [], ["term"] }, { [" ", null!], ["term"] },
+        { ["vault"], null }, { ["vault"], [] }, { ["vault"], [" ", null!] },
+    };
+
+    [Theory, MemberData(nameof(MissingRequiredLists))]
+    public void A_missing_or_empty_required_list_blocks_everything(string[]? stores, string[]? terminals)
+    {
+        var policy = Policy(stores, terminals);
+        Assert.True(policy.IsReadDenied("notepad"));
+        Assert.Equal(ActionVerdict.Denied, policy.Classify("notepad", "Notepad"));
+        Assert.Equal(ActionVerdict.Denied, policy.Classify("term", null));
+    }
+
+    [Fact]
+    public void Optional_lists_may_be_left_out()
+    {
+        var policy = Policy(["vault"], ["term"]);
+        Assert.False(policy.IsReadDenied("notepad"));
+        Assert.Equal(ActionVerdict.Allowed, policy.Classify("notepad", "ConsoleWindowClass"));
+        Assert.Equal(ActionVerdict.Interlocked, policy.Classify("term", null));
+        Assert.Equal(ActionVerdict.Denied, policy.Classify("vault", null));
+    }
+
+    [Fact]
+    public void Supplied_entries_are_trimmed_and_blank_ones_ignored()
+    {
+        var policy = Policy([" Vault ", "", null!], ["\tTerm\n"]);
+        Assert.True(policy.IsReadDenied("vault"));
+        Assert.Equal(ActionVerdict.Interlocked, policy.Classify("term", null));
+        Assert.Equal(ActionVerdict.Allowed, policy.Classify("notepad", ""));
+    }
+
+    [Fact]
+    public void Changing_a_supplied_list_later_changes_nothing()
+    {
+        var stores = new List<string> { "vault" };
+        var policy = new AppPolicy(new AppLists { CredentialStores = stores, Terminals = ["term"] });
+        stores.Clear();
+        Assert.True(policy.IsReadDenied("vault"));
+        Assert.False(policy.IsReadDenied("notepad"));
+    }
+}
+```
+
+In `InputGuardTests.cs`, give `Build` a last parameter `AppPolicy? policy = null`, pass `policy ?? TestAppPolicy.Instance` to the guard, pass `TestAppPolicy.Instance` in `BuildWithAudit`, and add:
+
+```csharp
+    [Fact]
+    public void The_guard_uses_the_policy_it_was_given()
+    {
+        var policy = new AppPolicy(new AppLists { CredentialStores = ["vault"], Terminals = ["term"] });
+        var (g, sink, _) = Build(ValidLease(), policy: policy);
+        Assert.Equal(ToolErrorCode.TargetDenied,
+            Assert.Throws<ToolException>(() => g.KeyType("hi", new(nint.Zero, 0, "vault", null))).Code);
+        Assert.Equal(ToolErrorCode.SinkInterlocked,
+            Assert.Throws<ToolException>(() => g.KeyType("hi", new(nint.Zero, 0, "term", null))).Code);
+        Assert.Empty(sink.Calls);
+        g.KeyType("hi", new(nint.Zero, 0, "consent", null));   // not on this policy's lists
+        Assert.Single(sink.Calls);
+    }
+
+    [Fact]
+    public void A_policy_without_lists_refuses_every_target()
+    {
+        var (g, sink, _) = Build(ValidLease(), policy: new AppPolicy(new AppLists { CredentialStores = [], Terminals = [] }));
+        Assert.Equal(ToolErrorCode.TargetDenied,
+            Assert.Throws<ToolException>(() => g.KeyType("hi", new(nint.Zero, 0, "notepad", "Notepad"))).Code);
+        Assert.Empty(sink.Calls);
+    }
+
+    [Fact]
+    public void A_guard_cannot_be_built_without_a_policy()
+    {
+        var env = new FakePlatformEnvironment();
+        Assert.Throws<ArgumentNullException>(() => new InputGuard(new RecordingSyntheticInput(env), env,
+            new StubLeaseProvider(null, default), new ActionBudget(60, 60), new InputAudit(TextWriter.Null),
+            policy: null!, currentSid: Sid, isElevated: false, allowElevation: false));
+    }
+```
+
+- [ ] **Step 2: Confirm they fail** because `AppPolicy` does not exist (build error).
+- [ ] **Step 3: Implement** the types above. `WindowsAppPolicy` holds the 16 + 5 + 5 + 2 names exactly as they are today.
+- [ ] **Step 4: Update the callers.** `Program.cs` and the two Tray tests and `InputToolsTests` pass `WindowsAppPolicy.Instance`; `InputDecisionLoggingTests` passes `TestAppPolicy.Instance`.
+- [ ] **Step 5: Run the headless suite.** Expected: 12 new tests passing, `missing []`, `CHANGED []`. `WindowsPolicyAnswersTests.cs` is not edited.
+- [ ] **Step 6: Commit** `feat(policy): let each server supply its app lists`
+
+### Task 4: Run the shared tests on Linux
+
+**Files:**
+- Create: `test/FlaUI.Mcp.Shared.Tests/FlaUI.Mcp.Shared.Tests.csproj`, `test/FlaUI.Mcp.Shared.Tests/TestParallelization.cs`
+- Move unchanged: `src/FlaUI.Mcp.Core/Interaction/InputReverify.cs` to `src/FlaUI.Mcp.Shared/Interaction/`
+- Move unchanged from `test/FlaUI.Mcp.Tests/` to the same subfolder of `test/FlaUI.Mcp.Shared.Tests/`:
+  - `Errors/`: `ToolErrorCodeAdditionsTests.cs`, `ToolExceptionTests.cs`
+  - `Interaction/`: `ActionBudgetTests.cs`, `AppPolicyTests.cs`, `TestAppPolicy.cs`, `FileLeaseProviderTests.cs`, `InputAuditTests.cs`, `InputGuardTests.cs`, `InputLeaseTests.cs`, `InputReverifyTests.cs`, `KeyChordParserTests.cs`, `FakePlatformEnvironment.cs`, `RecordingSyntheticInput.cs`, `RecordingSyntheticInputTests.cs`
+  - `Logging/`: `CapturingLogger.cs`, `InputDecisionLoggingTests.cs`, `LogEventTests.cs`
+  - `Perception/`: `RedactionRuleLoaderTests.cs`, `SensitivityClassifierTests.cs`
+- Modify: `test/FlaUI.Mcp.Tests/FlaUI.Mcp.Tests.csproj`, `FlaUI.Mcp.slnx`, `.github/workflows/ci.yml`, `Directory.Build.props` (comment only)
+
+**Interfaces:**
+- Produces: `dotnet test test/FlaUI.Mcp.Shared.Tests -c Release` works on plain Ubuntu. Moved files keep their `FlaUI.Mcp.Tests.*` namespaces, so test names do not change.
+
+- [ ] **Step 1: Create the test project**: `net10.0`; the same test package versions as `FlaUI.Mcp.Tests.csproj` except `Microsoft.CodeAnalysis.CSharp` and `Xunit.SkippableFact`; the global `Xunit` using; a reference to `FlaUI.Mcp.Shared` only. `TestParallelization.cs` has the licence header and `[assembly: Xunit.CollectionBehavior(DisableTestParallelization = true)]`, because some tests set environment variables.
+- [ ] **Step 2: Move the files** with `git mv`. If one does not compile against `FlaUI.Mcp.Shared` alone, STOP and report it.
+- [ ] **Step 3: Wire it up.** `FlaUI.Mcp.Tests.csproj` references the new project, for the shared fakes. `FlaUI.Mcp.slnx` lists it under `/test/`. The comment in `Directory.Build.props` that says "all FOUR projects in FlaUI.Mcp.slnx (Core, Server, TestApp, Tests)" becomes "every project in FlaUI.Mcp.slnx".
+- [ ] **Step 4: Add the CI job** after `unit`:
+
+```yaml
+  shared-linux:
+    name: Shared rules (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+      - name: Test
+        run: dotnet test test/FlaUI.Mcp.Shared.Tests -c Release
+```
+
+- [ ] **Step 5: Check.** The new project passes with plain `dotnet test`. No test is lost and none runs twice: Windows-project tests plus shared tests equal the Task 3 total, with every remaining result unchanged.
+- [ ] **Step 6: Commit** `test: run the shared safety rules on Linux`

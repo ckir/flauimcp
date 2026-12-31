@@ -27,7 +27,8 @@ Stages 0 and 1 can start now. Each later stage gets exact files, names and tests
 ## Stage 3: launch and read
 - App launching with the Chrome and Electron options; Firefox and password managers refused.
 - The window and reading tools, except screenshots, with password and operator redaction.
-- Done when: Chrome and NotepadNext can be read, and redaction tests pass for each reading tool.
+- First measure real apps: process name, program file, command line and app name, and how often each is missing. Then add program file and app name to the shared rules, and decide list layout and the answer for a missing value.
+- Done when: Chrome and NotepadNext can be read, redaction tests pass for each reading tool, and the shared rules check all three values with a test for each. The app name must never go in the window class field, which skips the password manager list.
 
 ## Stage 4: act
 - `unlock` and `lock` on Linux, accessibility actions, typing, clicking, dragging, clipboard and screenshots.
@@ -45,6 +46,8 @@ Stages 0 and 1 can start now. Each later stage gets exact files, names and tests
 
 ## Decisions
 - Owner told Claude to start on 2026-12-31. Claude builds; the peer (agy) reviews each finished stage.
+- App lists (2026-12-31, owner, after agy-first and negotiation): one policy object in the shared project, required by the input checks; Windows keeps its static classes as thin wrappers; shared tests get their own project; a missing or empty required list blocks everything. Program file and app name wait for Stage 3.
+- Owner allowed pushing this branch so Windows CI runs. No pull request or merge.
 - Open: who runs the Windows desktop tests, and when. Needed before merging.
 
 ## Stage 0 results (2026-12-31, throwaway .NET 10 code, hidden Sway 1.11)
