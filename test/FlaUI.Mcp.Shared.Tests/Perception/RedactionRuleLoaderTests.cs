@@ -65,6 +65,28 @@ public class RedactionRuleLoaderTests : IDisposable
         { "version": 1, "rules": [ { "name": "both", "global": true, "processName": "a", "automationId": "x" } ] }
         """)).Message, StringComparison.Ordinal);
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("\\t")]
+    public void A_blank_processName_is_rejected_and_named(string processName) =>
+        Assert.Contains("blank", Rejects(Write($$"""
+        { "version": 1, "rules": [ { "name": "blank", "processName": "{{processName}}", "automationId": "x" } ] }
+        """)).Message, StringComparison.Ordinal);
+
+    [Theory]
+    [InlineData(" chrome ")]
+    [InlineData("\\tchrome\\n")]
+    public void Spaces_around_processName_do_not_stop_a_rule_from_matching(string processName)
+    {
+        var rule = Assert.Single(RedactionRuleFile.Load(Write($$"""
+        { "version": 1, "rules": [ { "name": "padded", "processName": "{{processName}}", "automationId": "x" } ] }
+        """)));
+        Assert.Equal("chrome", rule.ProcessName);
+        Assert.True(rule.Matches("chrome", () => "x", () => null));
+        Assert.False(rule.Matches("notepad", () => "x", () => null));
+    }
+
     [Fact] public void A_rule_that_is_neither_global_nor_process_scoped_is_rejected_and_named() =>
         Assert.Contains("floating", Rejects(Write("""
         { "version": 1, "rules": [ { "name": "floating", "automationId": "x" } ] }

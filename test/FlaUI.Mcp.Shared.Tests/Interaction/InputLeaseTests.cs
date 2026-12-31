@@ -35,6 +35,10 @@ public class InputLeaseTests
     [InlineData("")]
     [InlineData("garbage")]
     [InlineData("expiryUtc=not-a-date;sid=x;caps=")]
+    [InlineData("expiryUtc=2030-01-01T00:00:00Z;sid=a;sid=b;caps=")]
+    [InlineData("expiryUtc=2030-01-01T00:00:00Z;sid=a;SID=a;caps=")]
+    [InlineData("expiryUtc=2030-01-01T00:00:00Z;expiryUtc=2031-01-01T00:00:00Z;sid=a;caps=")]
+    [InlineData("expiryUtc=2030-01-01T00:00:00Z;sid=a;caps=;caps=shells")]
     public void Unparseable_is_rejected(string line) => Assert.False(InputLease.TryParse(line, out _));
 
     [Fact]

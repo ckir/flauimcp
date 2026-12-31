@@ -31,10 +31,10 @@ public sealed record InputLease(DateTime ExpiryUtc, string Sid, string[] Caps)
     {
         lease = null!;
         if (string.IsNullOrWhiteSpace(line)) return false;
-        var kv = line.Split(';', StringSplitOptions.RemoveEmptyEntries)
-            .Select(p => p.Split('=', 2))
-            .Where(p => p.Length == 2)
-            .ToDictionary(p => p[0].Trim(), p => p[1].Trim(), StringComparer.OrdinalIgnoreCase);
+        var kv = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var p in line.Split(';', StringSplitOptions.RemoveEmptyEntries).Select(p => p.Split('=', 2)))
+            if (p.Length == 2 && !kv.TryAdd(p[0].Trim(), p[1].Trim()))
+                return false; // a repeated key is a damaged lease, so input stays locked
         if (!kv.TryGetValue("expiryUtc", out var exp) ||
             !DateTime.TryParse(exp, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var expiry))
             return false;

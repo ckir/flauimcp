@@ -157,7 +157,7 @@ public static class RedactionRuleFile
             if (r.Global && !string.IsNullOrEmpty(r.ProcessName))
                 throw new RedactionConfigException(
                     $"Rule '{r.Name}': 'global' and 'processName' are mutually exclusive.");
-            if (!r.Global && string.IsNullOrEmpty(r.ProcessName))
+            if (!r.Global && string.IsNullOrWhiteSpace(r.ProcessName))
                 throw new RedactionConfigException(
                     $"Rule '{r.Name}': needs 'processName', or 'global': true to opt into a machine-wide rule.");
             if (string.IsNullOrEmpty(r.AutomationId) && string.IsNullOrEmpty(r.AutomationIdPattern)
@@ -166,7 +166,8 @@ public static class RedactionRuleFile
                     $"Rule '{r.Name}': needs at least one of automationId / automationIdPattern / namePattern. " +
                     "A rule with no element predicate would redact an entire process.");
 
-            built.Add(new RedactionRule(r.Name!, r.ProcessName, r.Global,
+            // Trimmed: a padded name would load, never match, and silently redact nothing.
+            built.Add(new RedactionRule(r.Name!, r.ProcessName?.Trim(), r.Global,
                                         r.AutomationId, r.AutomationIdPattern, r.NamePattern));
         }
         return built.ToArray();

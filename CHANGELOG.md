@@ -5,6 +5,14 @@ All notable changes to this project are documented here. This project adheres to
 
 ## [Unreleased]
 
+### Fixed
+
+- **A redaction rule with spaces around its `processName` now works, and a blank one is rejected.** Both used to load
+  without a warning and never match, so the text they were meant to hide was not redacted. **A rules file that
+  contains a blank `processName` no longer loads**; give the rule a process name or `"global": true`.
+- **A damaged lease file with a repeated key now reads as locked.** It used to cause an unexpected error; input was
+  blocked either way.
+
 ## [1.2.0] - 2026-11-10
 
 ### Added
