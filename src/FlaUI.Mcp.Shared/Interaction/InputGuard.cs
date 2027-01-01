@@ -45,9 +45,10 @@ public sealed class InputGuard
     /// second deny-list target for a drag (its drop endpoint) — both endpoints must pass the deny-list.</summary>
     private void Authorize(ActionTarget primary, string action, int payloadLength, ActionTarget? secondary = null)
     {
-        DateTime leaseWrite = default;
-        try { AuthorizeCore(primary, action, payloadLength, secondary, ref leaseWrite); }
-        catch (ToolException ex) { EmitDecision(primary, action, false, ex.Code.ToString(), leaseWrite, secondary); throw; }
+        var leaseWrite = EnforceGates(primary, action, secondary, spend: true);
+        _audit.Record(primary.Root, primary.Pid, primary.ProcessName, action, payloadLength, primary.Element);
+        if (secondary is { } drop)
+            _audit.Record(drop.Root, drop.Pid, drop.ProcessName, action + "-drop", 1, drop.Element);
         EmitDecision(primary, action, true, null, leaseWrite, secondary);
     }
 
@@ -58,36 +59,42 @@ public sealed class InputGuard
             LogEvent.F("action", action), LogEvent.F("allowed", allowed), LogEvent.F("code", code),
             LogEvent.F("budgetLeft", _budget.Remaining(primary.Root, _clock(), leaseWrite, secondary?.Root)));
 
-    private void AuthorizeCore(ActionTarget primary, string action, int payloadLength, ActionTarget? secondary,
-        ref DateTime leaseWrite)
+    /// <summary>Every refusal gate, in order: elevation, lease, deny-list/interlock, session-state, budget.
+    /// A refusal is logged as the decision and thrown. `spend` takes a budget slot; without it the budget is
+    /// only looked at. Returns the lease's write time, which the decision log needs.</summary>
+    private DateTime EnforceGates(ActionTarget primary, string action, ActionTarget? secondary, bool spend)
     {
-        if (_isElevated && !_allowElevation)
-            throw new ToolException(ToolErrorCode.AccessDeniedIntegrity,
-                "Synthetic input is refused while the server runs elevated.",
-                "restart without elevation, or pass --unsafe-allow-elevation if you accept the risk");
+        DateTime leaseWrite = default;
+        try
+        {
+            if (_isElevated && !_allowElevation)
+                throw new ToolException(ToolErrorCode.AccessDeniedIntegrity,
+                    "Synthetic input is refused while the server runs elevated.",
+                    "restart without elevation, or pass --unsafe-allow-elevation if you accept the risk");
 
-        var now = _clock();
-        var lease = _leases.Read(out leaseWrite);
-        if (lease is null || !lease.IsValidNow(now, _currentSid))
-            throw new ToolException(ToolErrorCode.InputNotLeased,
-                "Synthetic input is locked. No unexpired lease for this user.",
-                "run `flaui-mcp unlock --minutes N` on the host to enable input");
+            var now = _clock();
+            var lease = _leases.Read(out leaseWrite);
+            if (lease is null || !lease.IsValidNow(now, _currentSid))
+                throw new ToolException(ToolErrorCode.InputNotLeased,
+                    "Synthetic input is locked. No unexpired lease for this user.",
+                    "run `flaui-mcp unlock --minutes N` on the host to enable input");
 
-        CheckTarget(primary, lease.HasCapability("shells"));
-        if (secondary is { } s) CheckTarget(s, lease.HasCapability("shells"));
+            CheckTarget(primary, lease.HasCapability("shells"));
+            if (secondary is { } s) CheckTarget(s, lease.HasCapability("shells"));
 
-        if (!_env.SessionState().CanDeliverInput)
-            throw new ToolException(ToolErrorCode.InputDesktopUnavailable,
-                "The interactive input desktop is unavailable (locked / disconnected / secure desktop).",
-                "connect and unlock the session, then retry");
+            if (!_env.SessionState().CanDeliverInput)
+                throw new ToolException(ToolErrorCode.InputDesktopUnavailable,
+                    "The interactive input desktop is unavailable (locked / disconnected / secure desktop).",
+                    "connect and unlock the session, then retry");
 
-        // A drag into another window is input there too, so it counts against both.
-        if (!_budget.TryConsume(primary.Root, now, leaseWrite, secondary?.Root))
-            throw OverBudget(primary.Root, secondary?.Root, now);
-
-        _audit.Record(primary.Root, primary.Pid, primary.ProcessName, action, payloadLength, primary.Element);
-        if (secondary is { } drop)
-            _audit.Record(drop.Root, drop.Pid, drop.ProcessName, action + "-drop", 1, drop.Element);
+            // A drag into another window is input there too, so it counts against both.
+            bool withinBudget = spend
+                ? _budget.TryConsume(primary.Root, now, leaseWrite, secondary?.Root)
+                : _budget.HasFreeSlot(primary.Root, now, leaseWrite, secondary?.Root);
+            if (!withinBudget) throw OverBudget(primary.Root, secondary?.Root, now);
+            return leaseWrite;
+        }
+        catch (ToolException ex) { EmitDecision(primary, action, false, ex.Code.ToString(), leaseWrite, secondary); throw; }
     }
 
     private ToolException OverBudget(nint root, nint? dropRoot, DateTime now) => new(ToolErrorCode.InputBudgetExceeded,
@@ -115,36 +122,8 @@ public sealed class InputGuard
     /// Authorize (idempotent re-check + budget consume + audit). A refusal here ends the action, so it is
     /// logged as the decision; a pass is not, because Authorize logs the one that counts. `secondary` is a
     /// drag's end point, checked the same way.</summary>
-    public void PreflightInput(ActionTarget target, string action, ActionTarget? secondary = null)
-    {
-        DateTime leaseWrite = default;
-        try
-        {
-            if (_isElevated && !_allowElevation)
-                throw new ToolException(ToolErrorCode.AccessDeniedIntegrity,
-                    "Synthetic input is refused while the server runs elevated.",
-                    "restart without elevation, or pass --unsafe-allow-elevation if you accept the risk");
-
-            var now = _clock();
-            var lease = _leases.Read(out leaseWrite);
-            if (lease is null || !lease.IsValidNow(now, _currentSid))
-                throw new ToolException(ToolErrorCode.InputNotLeased,
-                    "Synthetic input is locked. No unexpired lease for this user.",
-                    "run `flaui-mcp unlock --minutes N` on the host to enable input");
-
-            CheckTarget(target, lease.HasCapability("shells"));
-            if (secondary is { } s) CheckTarget(s, lease.HasCapability("shells"));
-
-            if (!_env.SessionState().CanDeliverInput)
-                throw new ToolException(ToolErrorCode.InputDesktopUnavailable,
-                    "The interactive input desktop is unavailable (locked / disconnected / secure desktop).",
-                    "connect and unlock the session, then retry");
-
-            if (!_budget.HasFreeSlot(target.Root, now, leaseWrite, secondary?.Root))
-                throw OverBudget(target.Root, secondary?.Root, now);
-        }
-        catch (ToolException ex) { EmitDecision(target, action, false, ex.Code.ToString(), leaseWrite, secondary); throw; }
-    }
+    public void PreflightInput(ActionTarget target, string action, ActionTarget? secondary = null) =>
+        EnforceGates(target, action, secondary, spend: false);
 
     public void KeyType(string text, ActionTarget target, int interKeyDelayMs = 0)
     {
@@ -195,9 +174,7 @@ public sealed class InputGuard
     /// secure-desktop targets).</summary>
     public void AuthorizeTextMutation(ActionTarget target, string action)
     {
-        var lease = _leases.Read(out _);
-        bool hasShellsCap = lease is { } l && l.IsValidNow(_clock(), _currentSid) && l.HasCapability("shells");
-        CheckTarget(target, hasShellsCap); // shared deny-list/interlock (TargetDenied / SinkInterlocked)
+        PreflightTextMutation(target); // deny-list/interlock (TargetDenied / SinkInterlocked)
         _audit.Record(target.Root, target.Pid, target.ProcessName, action, 0, target.Element);
     }
 

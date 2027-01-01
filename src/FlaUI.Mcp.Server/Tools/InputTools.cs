@@ -525,7 +525,7 @@ public sealed class InputTools
     // preflight gate FIRST so a refused act flashes nothing (INV-OV-5), then show+delay off the STA. No-op
     // (and no preflight) when the overlay is off or the rect is degenerate — the effect's own Authorize
     // still gates the action, so behavior is byte-identical when disabled (INV-OV-1).
-    private async Task PreviewSyntheticAsync(ActionTarget target, OverlayRect rect, string action, ActionTarget? secondary = null)
+    internal async Task PreviewSyntheticAsync(ActionTarget target, OverlayRect rect, string action, ActionTarget? secondary = null)
     {
         if (!_overlay.Enabled || rect.IsDegenerate) return;
         _guard.PreflightInput(target, action, secondary);       // throws on refusal -> no flash, effect never runs

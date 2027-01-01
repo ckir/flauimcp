@@ -26,7 +26,7 @@ public sealed class CallSensitivityTests : IDisposable
     public CallSensitivityTests() { _wm = new WindowManager(_d, new CapturingLogger<WindowManager>()); }
     public void Dispose() => _d.Dispose();
 
-    private CallSensitivity Make(bool rulesLoaded) => new(_wm, SensitivityClassifier.OsOnly,
+    private CallSensitivity Make(bool rulesLoaded, SensitivityClassifier? classifier = null) => new(_wm, classifier ?? SensitivityClassifier.OsOnly,
         new ServerOptions(ReadOnly: false, AllowElevation: false, RedactionRules: rulesLoaded ? "rules.json" : null));
 
     private static ToolEntry Tool(string name) =>
@@ -41,6 +41,17 @@ public sealed class CallSensitivityTests : IDisposable
         Assert.False(PerceptionPolicy.IsDenied(self), $"test host '{self}' is on the deny list");
         var id = _wm.LazyHandleFor((IntPtr)0x7FFF0002, Environment.ProcessId);
         Assert.Equal((false, false), Make(false).Decide(Tool("desktop_get_text"), Args($$"""{"window":"{{id}}"}""")));
+    }
+
+    internal static SensitivityClassifier RuleFor(string? process) => SensitivityClassifier.ForRules(
+        [new RedactionRule("r", process, global: process is null, automationId: "acct", automationIdPattern: null, namePattern: null)]);
+
+    [Fact]
+    public void A_window_of_an_app_with_a_rule_is_sensitive()
+    {
+        var id = _wm.LazyHandleFor((IntPtr)0x7FFF0002, Environment.ProcessId);
+        var sut = Make(true, RuleFor(Process.GetCurrentProcess().ProcessName));
+        Assert.Equal((true, false), sut.Decide(Tool("desktop_get_text"), Args($$"""{"window":"{{id}}"}""")));
     }
 
     [Fact]
@@ -67,4 +78,25 @@ public sealed class CallSensitivityTests : IDisposable
         Assert.Equal((false, true), Make(false).Decide(tool, args));
         Assert.Equal((true, true), Make(true).Decide(tool, args));
     }
+}
+
+/// <summary>Which process names are masked in the log, and make a call sensitive.</summary>
+public sealed class SensitiveProcessTests
+{
+    [Theory]
+    [InlineData("keepass", "other", true)]    // on the deny list
+    [InlineData(null, "other", true)]         // unknown
+    [InlineData("", "other", true)]
+    [InlineData("billing", "Billing", true)]  // has a rule
+    [InlineData("notepad", "Billing", false)] // the rule is for another app
+    [InlineData("notepad", null, true)]       // a rule for every app
+    public void A_process_is_sensitive_when_denied_unknown_or_covered_by_a_rule(string? process, string? ruleFor, bool expected) =>
+        Assert.Equal(expected, CallSensitivity.IsSensitiveProcess(process, CallSensitivityTests.RuleFor(ruleFor)));
+
+    [Theory]
+    [InlineData("keepass", true)]
+    [InlineData("", true)]
+    [InlineData("notepad", false)]
+    public void Without_rules_only_denied_or_unknown_processes_are_sensitive(string process, bool expected) =>
+        Assert.Equal(expected, CallSensitivity.IsSensitiveProcess(process, SensitivityClassifier.OsOnly));
 }

@@ -103,6 +103,20 @@ public class InputDecisionLoggingTests
         Assert.All(decisions, d => Assert.Equal(0, d.Fields.Single(f => f.Key == "budgetLeft").Value));
     }
 
+    [Fact]
+    public void An_allowed_drag_logs_the_lower_count_of_its_two_windows()
+    {
+        var env = new FakePlatformEnvironment { HitTest = (x, _) => new PointTarget(x == 0 ? 1 : 2, null, null) };
+        var log = new CapturingLogger<InputGuard>();
+        var budget = new ActionBudget(5, 60);
+        budget.TryConsume(2, Now, default);
+        var guard = new InputGuard(new RecordingSyntheticInput(env), env, new LeaseStub(new InputLease(Now.AddMinutes(1), Sid, [])),
+            budget, new InputAudit(TextWriter.Null), TestAppPolicy.Instance,
+            currentSid: Sid, isElevated: false, allowElevation: false, clock: () => Now, logger: log);
+        guard.MouseDrag(0, 0, 9, 9, "left", new(1, 0, "notepad", "Notepad"), new(2, 0, "explorer", "CabinetWClass"));
+        Assert.Equal(3, log.Inner.Single("input.decision").Fields.Single(f => f.Key == "budgetLeft").Value);
+    }
+
     /// A new unlock resets the budget, so a refusal right after it must not report the old count.
     [Fact]
     public void A_refusal_after_a_new_unlock_logs_the_full_budget()

@@ -8,7 +8,6 @@ using FlaUI.Mcp.Core.Interaction;
 using FlaUI.Mcp.Core.Threading;
 using FlaUI.Mcp.Core.Windows;
 using FlaUI.Mcp.Server;
-using System.Security.Principal;
 using FlaUI.Mcp.Server.Install;
 using FlaUI.Mcp.Server.Logging;
 using FlaUI.Mcp.Server.Tools;
@@ -33,54 +32,11 @@ if (CliRouter.IsInstallerVerb(args))
 // user integrity by design; elevation expands the blast radius of a compromised agent.
 ElevationGuard.WarnIfElevated(ElevationGuard.IsElevated(), Console.Error);
 
-// Redaction rules: ABSENT flag => feature off, server starts normally. Flag PRESENT but the file is
-// missing/malformed => refuse to start. An operator who authored a rule file is depending on a shield;
-// starting with an empty rule set silently voids protection they asked for.
+// A bad --redaction-rules file means refuse to start (see RedactionStartup).
 var startupOptions = ServerOptions.FromArgs(args);
-var classifier = FlaUI.Mcp.Core.Perception.SensitivityClassifier.OsOnly;
-string? rulesSha = null;
-if (startupOptions.RedactionRules is not null)
-{
-    try
-    {
-        // ONE read: the bytes hashed are the bytes parsed. Reading twice (parse, then hash) lets the file
-        // change in between, and this hash is what check-redaction-rules compares to decide whether the
-        // running server is enforcing the file on disk.
-        byte[] ruleBytes = File.ReadAllBytes(startupOptions.RedactionRules);
-        rulesSha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(ruleBytes));
-        classifier = FlaUI.Mcp.Core.Perception.SensitivityClassifier.ForRules(
-            FlaUI.Mcp.Core.Perception.RedactionRuleFile.Parse(ruleBytes, startupOptions.RedactionRules));
-    }
-    catch (FlaUI.Mcp.Core.Perception.RedactionConfigException ex)
-    {
-        // The agent cannot read this: a server that refused to start has no tool surface. It is for the
-        // HUMAN, out of band. Name both exits so recovery needs no guesswork.
-        var msg = $"flaui-mcp: refusing to start — {ex.Message}\n" +
-                  $"Correct '{startupOptions.RedactionRules}', or remove --redaction-rules to start without rules.";
-        Console.Error.WriteLine(msg);
-        // This must reach a durable log, NOT stderr alone: an MCP child that exits takes its whole tool
-        // surface with it, and the operator may never open stderr.
-        FlaUI.Mcp.Server.Install.ServerStateFile.TryLogStartupError(msg);
-        return 2;
-    }
-    catch (Exception ex)
-    {
-        // The file could not be READ AT ALL — locked by the operator's editor, permissions, or deleted
-        // between launch and open. Without this catch the exception escapes, the server dies, and it
-        // takes the durable log with it: the one record the operator has to diagnose from.
-        //
-        // Deliberately a DIFFERENT message from the config branch above. Telling someone to "fix the
-        // named rule" when the real fault is a sharing violation sends them to edit a file that is
-        // perfectly valid — a recovery string must name a cause the reader can actually act on.
-        var msg = $"flaui-mcp: refusing to start — could not read the redaction rule file " +
-                  $"'{startupOptions.RedactionRules}': {ex.Message}\n" +
-                  "Check the path and that no other process holds the file open, or remove " +
-                  "--redaction-rules to start without rules.";
-        Console.Error.WriteLine(msg);
-        FlaUI.Mcp.Server.Install.ServerStateFile.TryLogStartupError(msg);
-        return 2;
-    }
-}
+if (FlaUI.Mcp.Core.Perception.RedactionStartup.TryLoad(startupOptions.RedactionRules, Console.Error,
+        ServerStateFile.TryLogStartupError, out var classifier, out var rulesSha) is { } refused)
+    return refused;
 
 // One file per instance; prune only positively-dead neighbours while we are here. A default-path
 // operator never runs the CLI, so nothing else would ever collect orphans.
@@ -95,15 +51,14 @@ AppDomain.CurrentDomain.ProcessExit += (_, _) =>
 // Structured log (docs/superpowers/specs/2026-11-07-structured-logging-design.md). ON by default; --no-log
 // turns it off. A log that cannot be opened is reported and the server starts without it (spec §7).
 var hasher = new ContentHasher();
-bool IsSensitiveProcess(string? p) =>
-    FlaUI.Mcp.Core.Perception.PerceptionPolicy.IsDenied(p) || classifier.CouldMatchProcess(p);
 JsonlFileLoggerProvider? fileLog = null;
 if (!startupOptions.NoLog)
 {
     var logOptions = new JsonlLogOptions(JsonlLogOptions.DefaultDirectory(), self.Id,
         self.StartTime.ToUniversalTime(), startupOptions.LogLevel);
     JsonlFileLoggerProvider.PruneDead(logOptions.Directory, keepDeadFiles: 20, logOptions.IsAlive);
-    fileLog = JsonlFileLoggerProvider.TryCreate(logOptions, new LogMasker(hasher, IsSensitiveProcess), out var logError);
+    fileLog = JsonlFileLoggerProvider.TryCreate(logOptions, new LogMasker(hasher,
+        p => CallSensitivity.IsSensitiveProcess(p, classifier)), out var logError);
     if (logError is not null)
     {
         Console.Error.WriteLine(logError);
@@ -170,27 +125,7 @@ builder.Services.AddSingleton<ContentTools>();
 builder.Services.AddSingleton<ClipboardTools>();
 
 // --- Phase 4b synthetic-input stack (InputGuard now LIVE in DI) ---
-builder.Services.AddSingleton<IPlatformEnvironment, Win32PlatformEnvironment>();
-builder.Services.AddSingleton<ISyntheticInput>(sp =>
-    new Win32SyntheticInput(sp.GetRequiredService<IPlatformEnvironment>()));
-builder.Services.AddSingleton<ILeaseProvider, FileLeaseProvider>();
-builder.Services.AddSingleton(_ => new ActionBudget());            // defaults: 60 / 60s (spec §3.4)
-builder.Services.AddSingleton(_ => new InputAudit(Console.Error)); // event-only, stderr (spec §3.4)
-builder.Services.AddSingleton(sp =>
-{
-    var opts = sp.GetRequiredService<ServerOptions>();
-    return new InputGuard(
-        sp.GetRequiredService<ISyntheticInput>(),
-        sp.GetRequiredService<IPlatformEnvironment>(),
-        sp.GetRequiredService<ILeaseProvider>(),
-        sp.GetRequiredService<ActionBudget>(),
-        sp.GetRequiredService<InputAudit>(),
-        WindowsAppPolicy.Instance,
-        currentSid: CurrentUserSid(),
-        isElevated: ElevationGuard.IsElevated(),
-        allowElevation: opts.AllowElevation,
-        logger: sp.GetService<Microsoft.Extensions.Logging.ILogger<InputGuard>>());
-});
+builder.Services.AddInputStack();
 // SP-A attention signals: flash is always available; TTS only when --autosound is on. Composite fans out.
 builder.Services.AddSingleton(_ =>
     new FlaUI.Mcp.Core.Attention.TtsDebounce(capacity: 3, window: System.TimeSpan.FromSeconds(30)));
@@ -308,12 +243,3 @@ await app.RunAsync();
 // so dispose it here to drain the queue (server.stop included) for up to 1 s (spec §7).
 fileLog?.Dispose();
 return 0;
-
-static string CurrentUserSid()
-{
-    // Fail-soft to "unknown" here (NOT a throw — the server must still start for perception tools);
-    // an "unknown" SID is rejected by InputLease.IsValidNow (F1), so input stays locked rather than
-    // mis-binding. The lease WRITER (LeaseWriter, CLI) is the side that hard-fails on an unresolved SID.
-    try { using var id = WindowsIdentity.GetCurrent(); return id.User?.Value ?? "unknown"; }
-    catch { return "unknown"; }
-}

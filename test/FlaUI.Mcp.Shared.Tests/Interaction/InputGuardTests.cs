@@ -484,6 +484,28 @@ public class InputGuardTests
         Assert.Equal(1, budget.Remaining(Notepad.Root, Now, default));
     }
 
+    private sealed class CountingLeases(InputLease? lease) : ILeaseProvider
+    {
+        public int Reads { get; private set; }
+        public InputLease? Read(out DateTime lastWriteUtc) { Reads++; lastWriteUtc = default; return lease; }
+    }
+
+    /// Two reads in one decision could check one unlock and act on another.
+    [Fact]
+    public void Each_decision_reads_the_lease_once()
+    {
+        var env = new FakePlatformEnvironment();
+        var leases = new CountingLeases(ValidLease());
+        var g = new InputGuard(new RecordingSyntheticInput(env), env, leases, new ActionBudget(), new InputAudit(TextWriter.Null),
+            TestAppPolicy.Instance, currentSid: Sid, isElevated: false, allowElevation: false, clock: () => Now);
+        g.KeyType("x", Notepad);
+        Assert.Equal(1, leases.Reads);
+        g.PreflightInput(Notepad, "type");
+        Assert.Equal(2, leases.Reads);
+        g.AuthorizeTextMutation(Notepad, "set_caret");
+        Assert.Equal(3, leases.Reads);
+    }
+
     private static ActionTarget WithElement(string runtimeId) =>
         new(nint.Zero, 5, "notepad", "Notepad", new ElementIdentity(runtimeId, null, null, null, default));
 

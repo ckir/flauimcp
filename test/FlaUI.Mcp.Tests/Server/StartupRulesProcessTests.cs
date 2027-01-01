@@ -13,12 +13,13 @@ namespace FlaUI.Mcp.Tests.Server;
 
 /// <summary>Starts the real program, because only its exit code proves that a server given a bad rules file
 /// does not run without the protection it was asked for. Needs no desktop: the program stops before it opens
-/// one. Each refusal also adds a line to the real startup-errors.log, whose folder cannot be redirected.</summary>
+/// one. Each refusal also adds a line to the real startup-errors.log, whose folder cannot be redirected, and
+/// the test looks for its own line there.</summary>
 public class StartupRulesProcessTests
 {
     [Theory]
-    [InlineData("{ not json", "Could not parse")]
-    [InlineData(null, "could not read the redaction rule file")]   // no such file
+    [InlineData("{ not json", "Correct '")]
+    [InlineData(null, "holds the file open")]   // no such file
     public async Task A_server_given_a_bad_rules_file_exits_2_and_says_why(string? content, string expected)
     {
         var rules = Path.Combine(Path.GetTempPath(), "flaui-startup-" + Guid.NewGuid().ToString("N") + ".json");
@@ -48,6 +49,8 @@ public class StartupRulesProcessTests
             Assert.Contains(expected, message);
             Assert.Contains(rules, message);
             Assert.Empty(await stdout);   // stdout carries only the protocol
+            var log = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "flaui-mcp", "startup-errors.log");
+            Assert.Contains(rules, File.ReadAllText(log));
         }
         finally { File.Delete(rules); }
     }

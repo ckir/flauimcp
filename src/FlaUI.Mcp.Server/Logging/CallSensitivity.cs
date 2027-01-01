@@ -29,16 +29,16 @@ public sealed class CallSensitivity : ICallSensitivity
 
     /// <summary>The window-level predicate: denylisted (null/empty process counts as denied,
     /// AppPolicy.IsReadDenied) or a process an operator rule could match.</summary>
-    public bool IsSensitiveProcess(string? process) =>
-        PerceptionPolicy.IsDenied(process) || _classifier.CouldMatchProcess(process);
+    public static bool IsSensitiveProcess(string? process, SensitivityClassifier classifier) =>
+        PerceptionPolicy.IsDenied(process) || classifier.CouldMatchProcess(process);
 
     public (bool Sensitive, bool Targetless) Decide(ToolEntry? tool, IDictionary<string, JsonElement>? args)
     {
         if (args is not null && args.TryGetValue("window", out var w) && w.ValueKind == JsonValueKind.String
             && w.GetString() is { Length: > 0 } id)
-            return (IsSensitiveProcess(_windows.TryGetAppName(new WindowHandle(id))), false);
+            return (IsSensitiveProcess(_windows.TryGetAppName(new WindowHandle(id)), _classifier), false);
         if (tool?.ForegroundTarget == true)
-            return (IsSensitiveProcess(ForegroundProcess()), false);
+            return (IsSensitiveProcess(ForegroundProcess(), _classifier), false);
         return (_rulesLoaded, true);
     }
 
