@@ -143,7 +143,7 @@ public class SensitivityClassifierTests
     public void A_pattern_that_runs_out_of_time_hides_the_text()
     {
         var random = new Random(1);
-        var text = string.Create(1_000_000, random, static (chars, r) =>
+        var text = string.Create(5_000_000, random, static (chars, r) =>
         {
             for (int i = 0; i < chars.Length; i++) chars[i] = r.Next(2) == 0 ? 'a' : 'b';
         });

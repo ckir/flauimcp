@@ -32,10 +32,18 @@ public class ProgramWiringTests
         Assert.Single(calls, "builder.Services.AddSingleton(classifier)");
         Assert.Single(calls, "builder.Services.AddSingleton(startupOptions)");
 
-        // A second registration after AddInputStack would replace the tested one.
+        // The rules that are enforced are the ones loaded from the file the operator named, and a refused file stops the server.
+        var load = Assert.Single(root.DescendantNodes().OfType<InvocationExpressionSyntax>(), c => c.Expression.ToString().EndsWith("RedactionStartup.TryLoad"));
+        Assert.Equal(["startupOptions.RedactionRules", "Console.Error", "ServerStateFile.TryLogStartupError", "out var classifier", "out var rulesSha"],
+            load.ArgumentList.Arguments.Select(a => a.NormalizeWhitespace().ToString()));
+        Assert.Equal("return refused;", load.Ancestors().OfType<IfStatementSyntax>().First().Statement.ToString());
+        Assert.DoesNotContain(root.DescendantNodes().OfType<AssignmentExpressionSyntax>(), a => a.Left.ToString() == "classifier");
+
+        // Program.cs may ask for these services and nothing else: a second registration, however it is written, would
+        // replace the tested one.
         string[] stack = ["InputGuard", "ActionBudget", "InputAudit", "ProcessIdentity", "ILeaseProvider", "IPlatformEnvironment", "ISyntheticInput"];
-        Assert.DoesNotContain(calls, c => stack.Any(t => c.Contains($"AddSingleton<{t}") || c.Contains($"=> new {t}(")));
-        Assert.DoesNotContain(root.DescendantNodes().OfType<ObjectCreationExpressionSyntax>(), n => stack.Contains(n.Type.ToString()));
+        Assert.DoesNotContain(root.DescendantNodes().OfType<IdentifierNameSyntax>(), n => stack.Contains(n.Identifier.Text)
+            && n.Parent?.Parent is not GenericNameSyntax { Identifier.Text: "GetRequiredService" });
 
         var mask = Assert.Single(root.DescendantNodes().OfType<ObjectCreationExpressionSyntax>(), n => n.Type.ToString() == "LogMasker");
         Assert.Equal("p => CallSensitivity.IsSensitiveProcess(p, classifier)", mask.ArgumentList!.Arguments[1].NormalizeWhitespace().ToString());

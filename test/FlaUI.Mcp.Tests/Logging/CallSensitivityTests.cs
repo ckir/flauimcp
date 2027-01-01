@@ -7,6 +7,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using FlaUI.Mcp.Core.Perception;
 using FlaUI.Mcp.Core.Threading;
@@ -24,7 +25,23 @@ public sealed class CallSensitivityTests : IDisposable
     private readonly AutomationDispatcher _d = new();
     private readonly WindowManager _wm;
     public CallSensitivityTests() { _wm = new WindowManager(_d, new CapturingLogger<WindowManager>()); }
-    public void Dispose() => _d.Dispose();
+    public void Dispose() { if (_hwnd != IntPtr.Zero) DestroyWindow(_hwnd); _d.Dispose(); }
+
+    private IntPtr _hwnd;
+
+    /// A real, invisible window of this process: Windows cannot say who owns a made-up window number.
+    private string OwnWindow()
+    {
+        _hwnd = CreateWindowExW(0, "STATIC", null, 0, 0, 0, 0, 0, HwndMessage, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+        Assert.NotEqual(IntPtr.Zero, _hwnd);
+        return _wm.LazyHandleFor(_hwnd, Environment.ProcessId);
+    }
+
+    private static readonly IntPtr HwndMessage = -3;
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr CreateWindowExW(uint exStyle, string cls, string? name, uint style, int x, int y, int w, int h,
+        IntPtr parent, IntPtr menu, IntPtr instance, IntPtr param);
+    [DllImport("user32.dll")] private static extern bool DestroyWindow(IntPtr hwnd);
 
     private CallSensitivity Make(bool rulesLoaded, SensitivityClassifier? classifier = null) => new(_wm, classifier ?? SensitivityClassifier.OsOnly,
         new ServerOptions(ReadOnly: false, AllowElevation: false, RedactionRules: rulesLoaded ? "rules.json" : null));
@@ -39,7 +56,7 @@ public sealed class CallSensitivityTests : IDisposable
     {
         var self = Process.GetCurrentProcess().ProcessName;
         Assert.False(PerceptionPolicy.IsDenied(self), $"test host '{self}' is on the deny list");
-        var id = _wm.LazyHandleFor((IntPtr)0x7FFF0002, Environment.ProcessId);
+        var id = OwnWindow();
         Assert.Equal((false, false), Make(false).Decide(Tool("desktop_get_text"), Args($$"""{"window":"{{id}}"}""")));
     }
 
@@ -49,7 +66,7 @@ public sealed class CallSensitivityTests : IDisposable
     [Fact]
     public void A_window_of_an_app_with_a_rule_is_sensitive()
     {
-        var id = _wm.LazyHandleFor((IntPtr)0x7FFF0002, Environment.ProcessId);
+        var id = OwnWindow();
         var sut = Make(true, RuleFor(Process.GetCurrentProcess().ProcessName));
         Assert.Equal((true, false), sut.Decide(Tool("desktop_get_text"), Args($$"""{"window":"{{id}}"}""")));
     }
