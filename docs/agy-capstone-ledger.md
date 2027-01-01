@@ -190,3 +190,17 @@ opposite. **Read its reasoning; never its verdict.**
 **Found by the Desktop tests, not by review.** Three defects that no pre-execution review could see, all fixed with measurement: the overflow window persists HIDDEN on Windows 11 (`3825847`); overflow icons animate for ~500 ms so a right-click landed on a neighbouring app's icon (`31f8b25`); the chevron toggle can re-open an overflow that auto-closed (`197e207`); plus a leftover-open overflow cascading into later tests (`598899b`).
 
 **Known, documented, not fixed.** Classic Win32 menu text bypasses the redaction rules (deny-list still applies); the Win32 classic-menu path is not uniquely pinned (mutation `hasHmenu=false` survives because UIA also reads the classic menu); mixed-DPI multi-monitor and non-bottom taskbars were not measured.
+
+## 2027-01-01 — Linux support, Stage 1 (shared safety rules)
+
+| date | range | rounds | verdict | evidence |
+|---|---|---|---|---|
+| 2027-01-01 | `2f1cb44..c3eef00` (safety rules moved to `src/FlaUI.Mcp.Shared`, one app policy, strict redaction rules file, shared tests on Ubuntu and Windows; spec/plan docs and `ROADMAP.md` excluded) | 6 | GREEN — human-adjudicated (`c3eef00` reviewed) | round 6 `ALIGNED`, empty json, agy cascade `91569f40`; commits since round 1 `3def1df`, `c5a0c58`, `c1d9d9c`, `aee8d23`, `fa706b3`, `f94ea6d`, `738add0`, `c5b5bd6`, `71dc0ef`, `8ce61f5`, `c3eef00`; seam briefs `.clavity/seams/stage1-shared-rules-capstone-r1.md` to `-r6.md`; driver evidence: CI run 53057375027 green on all five jobs at `c3eef00`, shared tests 248/248 on Linux, every behaviour fix pinned by a test that fails when the fix is removed, except those listed as unpinned below |
+
+**Dispositions.** FOLDED: every confirmed defect of rounds 1 to 5, old Windows faults included, each of those with the owner's approval. REJECTED by measurement: round 2 MG-2 (equivalent mutant, a blank name is still denied on the next line) and FA-1 (a global rule with an empty `processName` loads and matches as global). Parallel input calls became ROADMAP B10, by owner ruling.
+
+**Anti-sweep (top below-floor items).** (1) A rules file with `"version": 1` then `"version": 2` is reported as unsupported version 2; it is still refused and the message names the setting. (2) "Retry in ~0s" when a new unlock lands while a refusal is being written; the budget really is free by then.
+
+**Shared context, recorded.** The rules file loader and the drag limit were reviewed in the same agy conversation that advised on their design. The owner was told before approving.
+
+**Not proven here.** The Windows Desktop tests, the overlay, real input and the installer were not run on Windows for this range; they must be before a merge. Unpinned at this point, handed to the test audit: the preflight call in `InputTools.PreviewSyntheticAsync`, the error paths of `FileLeaseProvider.Read`, and the fail-closed catch in `RedactionRule.IsMatch`.
