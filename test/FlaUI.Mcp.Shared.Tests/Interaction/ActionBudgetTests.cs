@@ -36,6 +36,16 @@ public class ActionBudgetTests
     }
 
     [Fact]
+    public void A_slot_comes_back_exactly_when_the_window_ends_and_all_old_ones_at_once()
+    {
+        var b = new ActionBudget(3, 60);
+        foreach (int s in new[] { 0, 0, 1 }) Assert.True(b.TryConsume(1, T(s), T(0)));
+        Assert.Equal(0, b.Remaining(1, T(59), T(0)));
+        Assert.Equal(2, b.Remaining(1, T(60), T(0)));
+        Assert.Equal(3, b.Remaining(1, T(61), T(0)));
+    }
+
+    [Fact]
     public void New_lease_write_resets_the_budget()
     {
         var b = new ActionBudget(3, 60);

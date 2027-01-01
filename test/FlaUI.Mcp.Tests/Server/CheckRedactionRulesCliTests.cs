@@ -202,12 +202,60 @@ public class CheckRedactionRulesCliTests : IDisposable
     }
 
     [Fact]
-    public void Valid_file_live_instance_matching_hash_exits_0()
+    public void An_older_state_file_exits_4_and_does_not_advise_upgrading()
+    {
+        var instances = NewInstancesDir();
+        WriteInstance(instances, 0, 424242, DateTime.UtcNow, null, null);
+        var outp = new StringWriter();
+
+        var code = CheckRedactionRulesCommand.Run(new[] { "check-redaction-rules", ValidRuleFile() }, outp, instances);
+
+        Assert.Equal(4, code);
+        Assert.Contains("left behind by an OLDER server", outp.ToString());
+        Assert.DoesNotContain("upgrad", outp.ToString(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// Process 0 always exists on Windows and its start time can never be read, as with an elevated server.
+    [Fact]
+    public void A_server_whose_state_cannot_be_read_exits_4_rather_than_reporting_no_server()
+    {
+        var instances = NewInstancesDir();
+        WriteInstance(instances, ServerStateFile.CurrentStateVersion, 0, DateTime.UtcNow, null, null);
+        var outp = new StringWriter();
+
+        var code = CheckRedactionRulesCommand.Run(new[] { "check-redaction-rules", ValidRuleFile() }, outp, instances);
+
+        Assert.Equal(4, code);
+        Assert.Contains("could not be read", outp.ToString());
+    }
+
+    [Fact]
+    public void The_rules_flag_names_the_file_to_check()
+    {
+        var outp = new StringWriter();
+        Assert.Equal(5, CheckRedactionRulesCommand.Run(
+            new[] { "check-redaction-rules", "--rules", ValidRuleFile("by-flag") }, outp, NewInstancesDir()));
+        Assert.Contains("by-flag", outp.ToString());
+    }
+
+    [Fact]
+    public void Without_a_file_the_command_prints_how_to_use_it_and_exits_1()
+    {
+        var outp = new StringWriter();
+        Assert.Equal(1, CheckRedactionRulesCommand.Run(new[] { "check-redaction-rules" }, outp, NewInstancesDir()));
+        Assert.Contains("usage:", outp.ToString());
+    }
+
+    /// The server records its hash in upper case, and this command computes it in lower case.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Valid_file_live_instance_matching_hash_exits_0(bool upperCase)
     {
         var rules = ValidRuleFile();
         var instances = NewInstancesDir();
         var (pid, startUtc) = LiveSelf();
-        var sha = Sha256Hex(rules);
+        var sha = upperCase ? Sha256Hex(rules).ToUpperInvariant() : Sha256Hex(rules);
         WriteInstance(instances, ServerStateFile.CurrentStateVersion, pid, startUtc, rules, sha);
         var outp = new StringWriter();
 

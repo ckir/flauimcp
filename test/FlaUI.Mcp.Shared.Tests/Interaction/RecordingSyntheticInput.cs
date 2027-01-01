@@ -19,6 +19,7 @@ public sealed class RecordingSyntheticInput : ISyntheticInput
     public RecordingSyntheticInput(IPlatformEnvironment env) => _env = env;
     public List<string> Calls { get; } = new();
     public List<int> TypeDelays { get; } = new();
+    public List<string> ClickModifiers { get; } = new();
 
     public void KeyType(string text, nint root, int interKeyDelayMs = 0)
     { InputReverify.AssertSameRoot(root, _env.GetForegroundRoot()); Calls.Add($"KeyType:{text}"); TypeDelays.Add(interKeyDelayMs); }
@@ -27,7 +28,7 @@ public sealed class RecordingSyntheticInput : ISyntheticInput
     { InputReverify.AssertSameRoot(root, _env.GetForegroundRoot()); Calls.Add($"KeyChord:{string.Join("+", mods)}+{key}"); }
 
     public void MouseClick(int x, int y, string button, int count, string[] mods, nint root)
-    { InputReverify.AssertSameRoot(root, _env.HitTestRoot(x, y).Root); Calls.Add($"MouseClick:{button}:{x},{y}:{count}"); }
+    { InputReverify.AssertSameRoot(root, _env.HitTestRoot(x, y).Root); Calls.Add($"MouseClick:{button}:{x},{y}:{count}"); ClickModifiers.Add(string.Join("+", mods)); }
 
     public void MouseDrag(int sx, int sy, int ex, int ey, string button, nint startRoot, nint endRoot)
     { InputReverify.AssertSameRoot(startRoot, _env.HitTestRoot(sx, sy).Root);   // re-verify START before mouse-down (merge-gate blocker)

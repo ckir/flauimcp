@@ -45,8 +45,12 @@ public class RedactionRuleLoaderTests : IDisposable
     [Fact] public void Malformed_json_is_rejected() =>
         Assert.Contains("parse", Rejects(Write("{ not json")).Message, StringComparison.OrdinalIgnoreCase);
 
-    [Fact] public void An_unknown_version_is_rejected() =>
-        Assert.Contains("version", Rejects(Write("""{ "version": 2, "rules": [] }""")).Message, StringComparison.OrdinalIgnoreCase);
+    [Theory]
+    [InlineData(2)]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void An_unknown_version_is_rejected(int version) =>
+        Assert.Contains($"version {version} ", Rejects(Write($$"""{ "version": {{version}}, "rules": [] }""")).Message, StringComparison.Ordinal);
 
     [Fact] public void A_duplicate_rule_name_is_rejected_and_named() =>
         Assert.Contains("dup", Rejects(Write("""

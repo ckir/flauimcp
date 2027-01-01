@@ -18,13 +18,14 @@ public class InputGuardTests
     private static DateTime Now => new(2030, 1, 1, 0, 0, 30, DateTimeKind.Utc);
 
     private static (InputGuard guard, RecordingSyntheticInput sink, FakePlatformEnvironment env) Build(
-        InputLease? lease, bool elevated = false, bool allowElevation = false, AppPolicy? policy = null)
+        InputLease? lease, bool elevated = false, bool allowElevation = false, AppPolicy? policy = null,
+        ActionBudget? budget = null, TextWriter? audit = null)
     {
         var env = new FakePlatformEnvironment { CanDeliver = true, ForegroundRoot = nint.Zero };
         var sink = new RecordingSyntheticInput(env);   // targets below use Root=nint.Zero, so re-verify matches
         var leaseProv = new StubLeaseProvider(lease, default);
         var guard = new InputGuard(sink, env, leaseProv,
-            new ActionBudget(60, 60), new InputAudit(TextWriter.Null), policy ?? TestAppPolicy.Instance,
+            budget ?? new ActionBudget(60, 60), new InputAudit(audit ?? TextWriter.Null), policy ?? TestAppPolicy.Instance,
             currentSid: Sid, isElevated: elevated, allowElevation: allowElevation, clock: () => Now);
         return (guard, sink, env);
     }
@@ -307,10 +308,11 @@ public class InputGuardTests
     public void PreflightInput_does_not_consume_budget()
     {
         var budget = new ActionBudget(maxPerWindow: 1, windowSeconds: 60);
-        var (g, _, _) = BuildWithAudit(ValidLease(), budget: budget);
+        var (g, _, audit) = BuildWithAudit(ValidLease(), budget: budget);
         var target = new ActionTarget(nint.Zero, 0, "notepad", "Notepad");
         g.PreflightInput(target, "click");                          // passes all gates
         Assert.True(budget.HasFreeSlot(nint.Zero, Now, default));   // slot NOT spent (same window root + same clock); leaseWrite matches BuildWithAudit's default StubLeaseProvider write-time
+        Assert.Empty(audit.ToString());                             // the action itself writes the one audit line
     }
 
     private sealed class StubLeaseProvider : ILeaseProvider
@@ -422,8 +424,88 @@ public class InputGuardTests
     [Fact]
     public void Text_mutation_in_a_terminal_is_permitted_with_a_valid_shells_lease()
     {
-        var (g, _, _) = Build(ValidLease(caps: new[] { "shells" }));
+        var (g, _, audit) = BuildWithAudit(ValidLease(caps: new[] { "shells" }));
         g.PreflightTextMutation(Terminal);
+        Assert.Empty(audit.ToString());   // the edit itself writes the one audit line
         g.AuthorizeTextMutation(Terminal, "set_caret");
+        Assert.Contains("action=set_caret", audit.ToString());
+    }
+
+    [Theory, MemberData(nameof(UnusableShellsLeases))]
+    public void An_expired_or_foreign_lease_reads_as_locked_everywhere(int minute, string sid)
+    {
+        var lease = new InputLease(new DateTime(2030, 1, 1, 0, minute, 0, DateTimeKind.Utc), sid, new[] { "shells" });
+        var (g, sink, _) = Build(lease);
+        Assert.Equal(ToolErrorCode.InputNotLeased, Assert.Throws<ToolException>(() => g.KeyType("x", Notepad)).Code);
+        Assert.Equal(ToolErrorCode.InputNotLeased, Assert.Throws<ToolException>(() => g.PreflightInput(Notepad, "click")).Code);
+        Assert.Equal(new LeaseStatus(false, 0, false), g.Status());
+        Assert.Empty(sink.Calls);
+    }
+
+    [Fact]
+    public void An_elevated_server_that_opted_in_sends_input()
+    {
+        var (g, sink, _) = Build(ValidLease(), elevated: true, allowElevation: true);
+        g.KeyType("hi", Notepad);
+        Assert.Equal("KeyType:hi", Assert.Single(sink.Calls));
+    }
+
+    /// Each row clears one more gate and leaves every later one failing, so the code names the gate that ran first.
+    [Theory]
+    [InlineData(0, ToolErrorCode.AccessDeniedIntegrity)]
+    [InlineData(1, ToolErrorCode.InputNotLeased)]
+    [InlineData(2, ToolErrorCode.TargetDenied)]
+    [InlineData(3, ToolErrorCode.InputDesktopUnavailable)]
+    [InlineData(4, ToolErrorCode.InputBudgetExceeded)]
+    public void The_gates_run_in_one_order_and_a_refusal_leaves_no_audit_line(int cleared, ToolErrorCode expected)
+    {
+        var audit = new StringWriter();
+        var (g, sink, env) = Build(cleared > 1 ? ValidLease() : null, elevated: cleared == 0,
+            budget: new ActionBudget(maxPerWindow: 0), audit: audit);
+        env.CanDeliver = cleared > 3;
+        var target = cleared > 2 ? Notepad : new ActionTarget(nint.Zero, 0, "consent", "Credential");
+
+        Assert.Equal(expected, Assert.Throws<ToolException>(() => g.KeyType("x", target)).Code);
+        Assert.Equal(expected, Assert.Throws<ToolException>(() => g.PreflightInput(target, "type")).Code);
+        Assert.Equal(expected, Assert.Throws<ToolException>(() => g.MouseDrag(0, 0, 9, 9, "left", Notepad, target)).Code);
+        Assert.Equal(expected, Assert.Throws<ToolException>(() => g.PreflightInput(Notepad, "drag", target)).Code);
+        Assert.Empty(sink.Calls);
+        Assert.Empty(audit.ToString());
+    }
+
+    [Fact]
+    public void A_refusal_before_the_budget_gate_spends_no_slot()
+    {
+        var budget = new ActionBudget(maxPerWindow: 1, windowSeconds: 60);
+        var (g, _, env) = Build(ValidLease(), budget: budget);
+        Assert.Throws<ToolException>(() => g.KeyType("x", Terminal));
+        env.CanDeliver = false;
+        Assert.Throws<ToolException>(() => g.KeyType("x", Notepad));
+        Assert.Equal(1, budget.Remaining(Notepad.Root, Now, default));
+    }
+
+    private static ActionTarget WithElement(string runtimeId) =>
+        new(nint.Zero, 5, "notepad", "Notepad", new ElementIdentity(runtimeId, null, null, null, default));
+
+    [Fact]
+    public void Every_action_is_audited_with_its_name_its_size_and_its_element()
+    {
+        var (g, sink, audit) = BuildWithAudit(ValidLease());
+        g.KeyType("hello", WithElement("1"));
+        g.KeyChord(new[] { "Ctrl", "Shift" }, "S", WithElement("2"));
+        g.MouseClick(10, 20, "left", 2, new[] { "Shift", "Alt" }, WithElement("3"));
+        g.MouseDrag(0, 0, 9, 9, "left", WithElement("4"), WithElement("5"));
+        g.AuthorizeTextMutation(WithElement("6"), "set_caret");
+
+        var lines = audit.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        Assert.Collection(lines,
+            l => Assert.Contains("action=type len=5 rid=\"1\"", l),
+            l => Assert.Contains("action=key len=3 rid=\"2\"", l),
+            l => Assert.Contains("action=click len=2 rid=\"3\"", l),
+            l => Assert.Contains("action=drag len=1 rid=\"4\"", l),
+            l => Assert.Contains("action=drag-drop len=1 rid=\"5\"", l),
+            l => Assert.Contains("action=set_caret len=0 rid=\"6\"", l));
+        Assert.Equal(new[] { "KeyType:hello", "KeyChord:Ctrl+Shift+S", "MouseClick:left:10,20:2", "MouseDrag:left:0,0->9,9" }, sink.Calls);
+        Assert.Equal("Shift+Alt", Assert.Single(sink.ClickModifiers));
     }
 }

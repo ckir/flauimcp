@@ -69,6 +69,20 @@ public class InputDecisionLoggingTests
     }
 
     [Fact]
+    public void Each_kind_of_input_logs_its_own_action_name()
+    {
+        var (g, log) = Build(new InputLease(Now.AddMinutes(1), Sid, Array.Empty<string>()));
+        var target = new ActionTarget(nint.Zero, 0, "notepad", "Notepad");
+        g.KeyType("hi", target);
+        g.KeyChord(Array.Empty<string>(), "Enter", target);
+        g.MouseClick(1, 2, "left", 1, Array.Empty<string>(), target);
+        g.MouseDrag(0, 0, 9, 9, "left", target, target);
+        Assert.Equal(new object?[] { "type", "key", "click", "drag" },
+            log.Inner.Events.Select(e => e.State).Where(s => s.Event == "input.decision")
+                .Select(s => s.Fields.Single(f => f.Key == "action").Value).ToArray());
+    }
+
+    [Fact]
     public void A_drag_refused_for_its_end_windows_budget_logs_that_nothing_is_left()
     {
         var env = new FakePlatformEnvironment { ForegroundRoot = nint.Zero };

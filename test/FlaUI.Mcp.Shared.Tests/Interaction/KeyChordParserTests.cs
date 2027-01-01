@@ -33,13 +33,35 @@ public class KeyChordParserTests
     [InlineData("Tab", (ushort)0x09)]
     [InlineData("Esc", (ushort)0x1B)]
     [InlineData("F5", (ushort)0x74)]
+    [InlineData("Backspace", (ushort)0x08)]
+    [InlineData("Delete", (ushort)0x2E)]
+    [InlineData("Home", (ushort)0x24)]
+    [InlineData("End", (ushort)0x23)]
+    [InlineData("PageUp", (ushort)0x21)]
     [InlineData("PageDown", (ushort)0x22)]
+    [InlineData("Up", (ushort)0x26)]
+    [InlineData("Down", (ushort)0x28)]
     [InlineData("Left", (ushort)0x25)]
+    [InlineData("Right", (ushort)0x27)]
+    [InlineData("Space", (ushort)0x20)]
+    [InlineData("0", (ushort)0x30)]
+    [InlineData("Ctrl+1", (ushort)0x31)]
+    [InlineData("9", (ushort)0x39)]
+    [InlineData("z", (ushort)0x5A)]
     public void Parses_named_keys(string token, ushort expectedVk)
         => Assert.Equal(expectedVk, KeyChordParser.Parse(token).KeyVk);
 
     [Theory]
+    [InlineData(null)]
     [InlineData("")]
+    [InlineData("   ")]
+    [InlineData(".")]                // as raw codes these would press Delete, PageUp and others
+    [InlineData("!")]
+    [InlineData("Ctrl+/")]
+    [InlineData(":")]
+    [InlineData("@")]
+    [InlineData("[")]
+    [InlineData("\u00e9")]
     [InlineData("Ctrl")]              // modifier with no key
     [InlineData("Ctrl+Alt")]         // two modifiers, no key
     [InlineData("Nope")]             // unknown key token
@@ -55,7 +77,7 @@ public class KeyChordParserTests
     [InlineData("F+5")]
     [InlineData("F0")]
     [InlineData("F25")]
-    public void Rejects_bad_grammar_with_InvalidArguments(string chord)
+    public void Rejects_bad_grammar_with_InvalidArguments(string? chord)
     {
         var ex = Assert.Throws<ToolException>(() => KeyChordParser.Parse(chord));
         Assert.Equal(ToolErrorCode.InvalidArguments, ex.Code);
