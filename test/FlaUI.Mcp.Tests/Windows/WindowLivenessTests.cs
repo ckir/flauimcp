@@ -71,6 +71,15 @@ public class WindowLivenessTests
     public void HwndStillOwnedBy_false_when_hwnd_recycled_to_a_different_pid()
         => Assert.False(WindowManager.HwndStillOwnedBy(recordedPid: 42, currentPidForHwnd: 99));
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void A_handle_recorded_without_a_process_never_matches(int pid)
+    {
+        Assert.False(WindowManager.HwndStillOwnedBy(recordedPid: pid, currentPidForHwnd: pid));
+        Assert.False(WindowManager.CanReuseHandle(cachedPid: pid, enumeratedPid: pid));
+    }
+
     [Fact]
     public void HwndStillOwnedBy_false_for_a_dead_hwnd_zero_pid()
         => Assert.False(WindowManager.HwndStillOwnedBy(recordedPid: 42, currentPidForHwnd: 0));

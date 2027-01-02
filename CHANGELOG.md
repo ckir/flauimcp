@@ -47,6 +47,11 @@ All notable changes to this project are documented here. This project adheres to
   by the window around that element.
 - **`check-redaction-rules --window` marks an element it could not check as `[unreadable]` and hides its name.** It used
   to print the name next to an empty `[rule:]`.
+- **Actions on the window returned by `desktop_get_focused_element` no longer fail in apps such as Calculator.** Their
+  window belongs to one program and its content to another; the handle was recorded with the wrong one and reported as
+  recycled. The returned `pid` is now that of the window's owner.
+- **A window that was closing when its handle was made is now reported as `WindowHandleStale`.** It used to end in an
+  internal error.
 - **A damaged lease file with a repeated key now reads as locked.** It used to cause an unexpected error; input was
   blocked either way.
 

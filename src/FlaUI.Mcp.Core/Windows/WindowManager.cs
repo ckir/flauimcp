@@ -271,15 +271,15 @@ public sealed class WindowManager : IDisposable, IHwndSource
 
     /// <summary>Reuse a cached handle for an enumerated (hwnd,pid) only when the cached id's recorded pid
     /// equals the currently-enumerated pid. A mismatch means the OS recycled the HWND integer to a
-    /// DIFFERENT process, so a fresh id must be minted. Pure/headless.</summary>
-    internal static bool CanReuseHandle(int cachedPid, int enumeratedPid) => cachedPid == enumeratedPid;
+    /// DIFFERENT process, so a fresh id must be minted. 0 means "no such window" and never matches. Pure/headless.</summary>
+    internal static bool CanReuseHandle(int cachedPid, int enumeratedPid) => cachedPid > 0 && cachedPid == enumeratedPid;
 
     /// <summary>M2 pure identity check for lazy resolution: the HWND recorded at mint time must still
     /// belong to the recorded pid before UIA binds to it (a recycled HWND may now host a different,
     /// possibly sensitive process). The live GetWindowThreadProcessId read is the caller's; this is the
-    /// pure decision. currentPidForHwnd==0 (dead/invalid hwnd) never matches a real recorded pid.</summary>
+    /// pure decision. currentPidForHwnd==0 (dead/invalid hwnd) never matches, not even a recorded 0.</summary>
     internal static bool HwndStillOwnedBy(int recordedPid, int currentPidForHwnd) =>
-        currentPidForHwnd == recordedPid;
+        recordedPid > 0 && currentPidForHwnd == recordedPid;
 
     internal WindowHandle Register(Window window, int pid)
     {
@@ -408,6 +408,7 @@ public sealed class WindowManager : IDisposable, IHwndSource
 
     private void TryWatchProcessExit(string id, int pid)
     {
+        if (pid <= 0) return; // 0 would open the Idle process
         try
         {
             var proc = Process.GetProcessById(pid);
@@ -718,8 +719,12 @@ public sealed class WindowManager : IDisposable, IHwndSource
             // True top-level window via Win32 GA_ROOT; fall back to the foreground window
             // (a focused element is always in it) when the element exposes no own HWND.
             hwnd = hwnd != IntPtr.Zero ? GetAncestor(hwnd, GA_ROOT) : GetForegroundWindow();
-            int pid = FlaUI.Mcp.Core.Perception.ProcessIdentity.PidOfElement(focused);
             if (hwnd == IntPtr.Zero) return null;
+            // The WINDOW's owner, not the focused element's: in Calculator those are two programs, and every later
+            // action compares the recorded number with the window's owner.
+            GetWindowThreadProcessId(hwnd, out uint owner);
+            if (owner == 0) return null; // closed meanwhile
+            int pid = (int)owner;
             var root = _automation.FromHandle(hwnd).AsWindow();
 
             // A5: `title` is the OWNING WINDOW's title. It used to be `focused.Properties.Name` — the
