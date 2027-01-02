@@ -336,7 +336,7 @@ public sealed class PerceptionManager
         var procName = SafeProcessName(el);
         if (PerceptionPolicy.IsDenied(procName))
             throw new ToolException(ToolErrorCode.TargetDenied,
-                $"Reading content from windows owned by '{procName}' is blocked (credential store).",
+                $"Reading content from windows owned by '{procName ?? "unknown"}' is blocked (credential store).",
                 "target a different, non-sensitive element");
         return procName;
     }
@@ -520,7 +520,7 @@ public sealed class PerceptionManager
             var procName = SafeProcessName(win);
             if (PerceptionPolicy.IsDenied(procName))
                 throw new ToolException(ToolErrorCode.TargetDenied,
-                    $"Snapshotting windows owned by '{procName}' is blocked (credential store).",
+                    $"Snapshotting windows owned by '{procName ?? "unknown"}' is blocked (credential store).",
                     "snapshot a different, non-sensitive window");
             // ONE popup scan per build. It used to run twice on the RootRef path -- once here and once
             // inside SearchRoots (PopupFinder.cs:17) -- and each scan is desktop.FindAllChildren() plus
@@ -573,7 +573,7 @@ public sealed class PerceptionManager
             var procName = SafeProcessName(win);
             if (PerceptionPolicy.IsDenied(procName))
                 throw new ToolException(ToolErrorCode.TargetDenied,
-                    $"Finding in windows owned by '{procName}' is blocked (credential store).",
+                    $"Finding in windows owned by '{procName ?? "unknown"}' is blocked (credential store).",
                     "target a different, non-sensitive window");
 
             var spec = new FindQuerySpec(query);
@@ -970,7 +970,7 @@ public sealed class PerceptionManager
                                               and not System.OperationCanceledException)
             {
                 throw new ToolException(ToolErrorCode.RedactionUnmaskable,
-                    $"Could not resolve the capture target in window '{handle.Id}' (process '{procName}'), so its redacted regions cannot be located ({ex.GetType()})",
+                    $"Could not resolve the capture target in window '{handle.Id}' (process '{procName ?? "unknown"}'), so its redacted regions cannot be located ({ex.GetType()})",
                     "retry once the UI has settled, or capture a different window");
             }
             // ⚠ EVERY FAILURE FROM HERE TO THE RETURN MUST BECOME RedactionUnmaskable, NEVER A RAW
@@ -998,7 +998,7 @@ public sealed class PerceptionManager
                                               and not System.OperationCanceledException)
             {
                 throw new ToolException(ToolErrorCode.RedactionUnmaskable,
-                    $"Could not read the capture bounds of window '{handle.Id}' (process '{procName}'), so its redacted regions cannot be located ({ex.GetType()})",
+                    $"Could not read the capture bounds of window '{handle.Id}' (process '{procName ?? "unknown"}'), so its redacted regions cannot be located ({ex.GetType()})",
                     "retry once the UI has settled, or capture a different window");
             }
 
@@ -1130,7 +1130,7 @@ public sealed class PerceptionManager
                                                       and not System.OperationCanceledException)
                     {
                         throw new ToolException(ToolErrorCode.RedactionUnmaskable,
-                            $"Could not enumerate window '{handle.Id}' (process '{procName}'), so its redacted regions cannot be located ({ex.GetType()})",
+                            $"Could not enumerate window '{handle.Id}' (process '{procName ?? "unknown"}'), so its redacted regions cannot be located ({ex.GetType()})",
                             "retry once the UI has settled, or capture a different window");
                     }
                 }
@@ -1204,7 +1204,7 @@ public sealed class PerceptionManager
                         // window is not withheld content — desktop_list_windows publishes handle, process
                         // and title already.
                         throw new ToolException(ToolErrorCode.RedactionUnmaskable,
-                            $"A redact-worthy element in window '{handle.Id}' (process '{procName}') could not be masked (automationId='{aid}', controlType='{ct}'): neither it nor any ancestor reported usable bounds.",
+                            $"A redact-worthy element in window '{handle.Id}' (process '{procName ?? "unknown"}') could not be masked (automationId='{aid}', controlType='{ct}'): neither it nor any ancestor reported usable bounds.",
                             "capture that window alone to confirm, or retry once the UI has settled");
 
                     pw.Add(resolution.Rect);
@@ -1227,7 +1227,7 @@ public sealed class PerceptionManager
                                               and not System.OperationCanceledException)
             {
                 throw new ToolException(ToolErrorCode.RedactionUnmaskable,
-                    $"Could not determine the redacted regions of window '{handle.Id}' (process '{procName}'): {ex.GetType()}",
+                    $"Could not determine the redacted regions of window '{handle.Id}' (process '{procName ?? "unknown"}'): {ex.GetType()}",
                     "retry once the UI has settled, or capture a different window");
             }
         });

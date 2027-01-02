@@ -19,9 +19,8 @@ public static class InputTargeting
     public static ActionTarget ResolveRefTarget(AutomationElement window)
     {
         nint root = window.Properties.NativeWindowHandle.ValueOrDefault;
-        int pid = -1;
-        try { pid = window.Properties.ProcessId.ValueOrDefault; } catch { }
-        string? proc = FlaUI.Mcp.Core.Perception.ProcessIdentity.OfElement(window);
+        int pid = FlaUI.Mcp.Core.Perception.ProcessIdentity.PidOfElement(window);
+        string? proc = FlaUI.Mcp.Core.Perception.ProcessIdentity.OfPid(pid);
         string? cls = null;
         try { cls = window.Properties.ClassName.ValueOrDefault; } catch { }
         return new ActionTarget(root, pid < 0 ? 0 : pid, proc, cls);
@@ -32,9 +31,8 @@ public static class InputTargeting
     /// handle (the element often has no HWND) for audit; process/class come from the element.</summary>
     public static ActionTarget ResolveElementTarget(AutomationElement win, AutomationElement el)
     {
-        int pid = -1;
-        try { pid = el.Properties.ProcessId.ValueOrDefault; } catch { } // F5: a thrown UIA read must fail closed (->Denied), not crash
-        string? proc = FlaUI.Mcp.Core.Perception.ProcessIdentity.OfElement(el);
+        int pid = FlaUI.Mcp.Core.Perception.ProcessIdentity.PidOfElement(el); // F5: a thrown UIA read must fail closed (->Denied), not crash
+        string? proc = FlaUI.Mcp.Core.Perception.ProcessIdentity.OfPid(pid);
         string? cls = null;
         try { cls = el.Properties.ClassName.ValueOrDefault; } catch { } // null/empty if the element has no class
         return new ActionTarget(win.Properties.NativeWindowHandle.ValueOrDefault, pid < 0 ? 0 : pid, proc, cls,

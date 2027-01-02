@@ -64,7 +64,7 @@ public sealed class FindTextTools
             var mode = matchMode.Equals("exact", System.StringComparison.OrdinalIgnoreCase) ? MatchMode.Exact : MatchMode.Fuzzy;
             // Resolve capture geometry (capture rect + full window rect) on the STA + deny-list; capture OFF the STA.
             var geo = await _perception.ResolveTextCaptureGeometryAsync(new WindowHandle(window), region); // Step 0 shape
-            if (geo.Denied) throw new ToolException(ToolErrorCode.TargetDenied, $"OCR of windows owned by '{geo.DeniedProcess}' is blocked.", "target a non-sensitive window");
+            if (geo.Denied) throw new ToolException(ToolErrorCode.TargetDenied, $"OCR of windows owned by '{geo.DeniedProcess ?? "unknown"}' is blocked.", "target a non-sensitive window");
             if (geo.Minimized) throw new ToolException(ToolErrorCode.ElementNotActionable, "Window is minimized; restore it first.", "desktop_window_transform restore, then retry");
             // ⚠ BOOKEND, HALF 1 of 2 — FAIL FAST. If the window has ALREADY changed since the walk,
             // there is no point paying for the capture. This half is cheap and catches the common case.
@@ -134,7 +134,7 @@ public sealed class FindTextTools
         {
             // Resolve geometry ONCE up-front to fail fast on deny/minimized before entering the poll loop.
             var initial = await _perception.ResolveTextCaptureGeometryAsync(new WindowHandle(window), region);
-            if (initial.Denied) throw new ToolException(ToolErrorCode.TargetDenied, $"OCR of windows owned by '{initial.DeniedProcess}' is blocked.", "target a non-sensitive window");
+            if (initial.Denied) throw new ToolException(ToolErrorCode.TargetDenied, $"OCR of windows owned by '{initial.DeniedProcess ?? "unknown"}' is blocked.", "target a non-sensitive window");
             if (initial.Minimized) throw new ToolException(ToolErrorCode.ElementNotActionable, "Window is minimized; restore it first.", "desktop_window_transform restore, then retry");
 
             System.Collections.Generic.IReadOnlyList<TextFindMatch>? found = null;

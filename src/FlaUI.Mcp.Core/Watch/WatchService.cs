@@ -73,8 +73,7 @@ public sealed class WatchService
                         "watch a different, non-sensitive window");
                 if (!string.IsNullOrEmpty(scopeRef))
                     _ = _refs.Resolve(windowId, scopeRef!, PopupFinder.SearchRoots(win, desktop)); // REF_NOT_FOUND / REF_STALE_UNRESOLVABLE
-                int p = -1;
-                try { p = win.Properties.ProcessId.ValueOrDefault; } catch { /* PID-less -> §7 filter drops foreign */ }
+                int p = ProcessIdentity.PidOfElement(win); // 0 or less -> §7 filter drops foreign
                 // CoalesceScope: stable per-subscription key part for structure_changed coalescing (§8). Scope ref
                 // when narrowed, else the window id (window-root scope). Ignored for non-structure coalesce keys.
                 return (p, scopeRef ?? windowId);

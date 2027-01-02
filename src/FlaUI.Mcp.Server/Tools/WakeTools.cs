@@ -52,9 +52,7 @@ public sealed class WakeTools
                     throw new ToolException(ToolErrorCode.TargetDenied,
                         $"Waking windows owned by '{procName ?? "unknown"}' is blocked (credential store).",
                         "wake a different, non-sensitive window");
-                int p = -1;
-                try { p = win.Properties.ProcessId.ValueOrDefault; } catch { }
-                return p;
+                return ProcessIdentity.PidOfElement(win);
             });
 
             var wakeId = await _wake.WakeAsync(window, pid);

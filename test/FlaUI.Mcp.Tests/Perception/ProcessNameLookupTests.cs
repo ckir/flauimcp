@@ -31,8 +31,8 @@ public class ProcessNameLookupTests
         Assert.Null(env.ResolveRoot(hwnd).ProcessName);
     }
 
-    /// Every method that looks a process up is listed, so a new one has to be added here on purpose. An element must go
-    /// through OfElement, which also tries its window handle; OfPid is for code that has only a number.
+    /// Code that has an element asks PidOfElement or OfElement, which also try its window handle; code that has only a
+    /// number asks OfPid. Everything else that reads a process number or looks one up is listed, with its reason.
     [Fact]
     public void Only_ProcessIdentity_turns_a_process_number_into_a_name()
     {
@@ -43,30 +43,18 @@ public class ProcessNameLookupTests
         var uses = Directory.EnumerateFiles(Path.Combine(dir!.FullName, "src"), "*.cs", SearchOption.AllDirectories)
             .Where(f => !f.Contains($"{sep}obj{sep}") && !f.Contains($"{sep}bin{sep}"))
             .SelectMany(f => CSharpSyntaxTree.ParseText(File.ReadAllText(f)).GetRoot().DescendantNodes().OfType<IdentifierNameSyntax>()
-                .Where(n => n.Identifier.Text is "GetProcessById" or "GetProcesses" or "GetProcessesByName" or "OfPid" or "OfElement")
+                .Where(n => n.Identifier.Text is "GetProcessById" or "GetProcesses" or "GetProcessesByName" || n.Parent?.ToString().EndsWith("Properties.ProcessId") == true && n.Identifier.Text == "ProcessId")
                 .Select(n => $"{Path.GetFileNameWithoutExtension(f)}.{n.Ancestors().OfType<MethodDeclarationSyntax>().FirstOrDefault()?.Identifier.Text}: {n.Identifier.Text}"))
-            .Order(StringComparer.Ordinal);
+            .Distinct().Order(StringComparer.Ordinal);
         Assert.Equal(
         [
-            "CallSensitivity.ForegroundProcess: OfPid",
-            "CheckRedactionRulesCommand.MatchWindow: OfElement",
-            "InputTargeting.ResolveElementTarget: OfElement",
-            "InputTargeting.ResolveRefTarget: OfElement",
             "JsonlFileLoggerProvider.DefaultIsAlive: GetProcessById", // reads the start time
-            "PerceptionManager.SafeProcessName: OfElement",
-            "ProcessIdentity.OfElement: OfPid",
+            "PopupFinder.FindOwnerPopups: ProcessId",                 // has its own answer for 0
             "ProcessIdentity.OfPid: GetProcessById",
+            "ProcessIdentity.PidOfElement: ProcessId",
             "ServerStateFile.Liveness: GetProcessById",               // reads the start time
-            "TrayManager.ClassifyNewWindowsAsync: OfPid",
-            "TrayManager.ClassifyNewWindowsAsync: OfPid",
-            "TrayManager.RightClickAsync: OfPid",
-            "WakeTools.SafeProcessName: OfElement",
-            "WatchPump.SafeProcessName: OfElement",
-            "WatchService.SafeProcessName: OfElement",
-            "Win32PlatformEnvironment.ResolveRoot: OfPid",
+            "Uia3EventSource.Handle: ProcessId",                      // may read only cached values
             "WindowManager.LaunchAppAsync: GetProcesses",             // names only words a timeout message
-            "WindowManager.ResolveFocusedIdentityAsync: OfElement",
-            "WindowManager.SafeProcessName: OfPid",
             "WindowManager.TryWatchProcessExit: GetProcessById",      // waits for the exit
         ], uses);
     }

@@ -166,7 +166,7 @@ public sealed class WindowCaptureCoordinator
             // Step 1b. The EXISTING geometry-time refusals, unchanged. Neither is retryable.
             if (geo.Denied)
                 throw new ToolException(ToolErrorCode.TargetDenied,
-                    $"Capturing windows owned by '{geo.DeniedProcess}' is blocked.",
+                    $"Capturing windows owned by '{geo.DeniedProcess ?? "unknown"}' is blocked.",
                     "capture a non-sensitive window");
             if (geo.Minimized)
                 throw new ToolException(ToolErrorCode.ElementNotActionable,

@@ -33,7 +33,10 @@ public static class ProcessIdentity
     /// ⚠ A null answer FAILS CLOSED downstream (PerceptionPolicy.IsDenied denies it; a process-scoped
     /// redaction rule withholds rather than silently not-matching). Keeping the null rate low is therefore
     /// what stops that from over-redacting — which is the entire job of the handle fallback below.</summary>
-    public static string? OfElement(AutomationElement el)
+    public static string? OfElement(AutomationElement el) => OfPid(PidOfElement(el));
+
+    /// <summary>The owning process's number, or 0 or less when it cannot be determined.</summary>
+    public static int PidOfElement(AutomationElement el)
     {
         int pid;
         try { pid = el.Properties.ProcessId.ValueOrDefault; } catch { pid = -1; }
@@ -53,7 +56,7 @@ public static class ProcessIdentity
             }
             catch { /* no usable handle either: fall through to null, which fails CLOSED */ }
         }
-        return OfPid(pid);
+        return pid;
     }
 
     /// <summary>The owning process's base name for a PID we already have, or null when it cannot be

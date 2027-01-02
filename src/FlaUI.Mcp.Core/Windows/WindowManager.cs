@@ -718,8 +718,7 @@ public sealed class WindowManager : IDisposable, IHwndSource
             // True top-level window via Win32 GA_ROOT; fall back to the foreground window
             // (a focused element is always in it) when the element exposes no own HWND.
             hwnd = hwnd != IntPtr.Zero ? GetAncestor(hwnd, GA_ROOT) : GetForegroundWindow();
-            int pid = -1;
-            try { pid = focused.Properties.ProcessId.ValueOrDefault; } catch { }
+            int pid = FlaUI.Mcp.Core.Perception.ProcessIdentity.PidOfElement(focused);
             if (hwnd == IntPtr.Zero) return null;
             var root = _automation.FromHandle(hwnd).AsWindow();
 
@@ -755,9 +754,9 @@ public sealed class WindowManager : IDisposable, IHwndSource
         {
             var focused = _automation.FocusedElement();
             if (focused is null) return null;
-            int pid = -1; string? cls = null;
-            try { pid = focused.Properties.ProcessId.ValueOrDefault; } catch { }
-            var proc = FlaUI.Mcp.Core.Perception.ProcessIdentity.OfElement(focused);
+            string? cls = null;
+            int pid = FlaUI.Mcp.Core.Perception.ProcessIdentity.PidOfElement(focused);
+            var proc = SafeProcessName(pid);
             try { cls = focused.Properties.ClassName.ValueOrDefault; } catch { }
             return (pid < 0 ? 0 : pid, proc, cls);
         });
