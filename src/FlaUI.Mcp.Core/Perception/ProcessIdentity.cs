@@ -42,8 +42,7 @@ public static class ProcessIdentity
         try { pid = el.Properties.ProcessId.ValueOrDefault; } catch { pid = -1; }
 
         // pid 0 is the Idle process and never owns a window, so treat it as "not answered" rather than
-        // looking it up. A UIA provider that reports 0 used to reach GetProcessById(0), throw, and yield
-        // null — an unidentified window for a perfectly healthy one.
+        // looking it up. Some providers report 0 for a healthy window, and its handle still names the owner.
         if (pid <= 0)
         {
             try
@@ -54,7 +53,7 @@ public static class ProcessIdentity
                     upid != 0)
                     pid = (int)upid;
             }
-            catch { /* no usable handle either: fall through to null, which fails CLOSED */ }
+            catch { /* no usable handle either: 0 or less, which OfPid answers with null and policy refuses */ }
         }
         return pid;
     }
