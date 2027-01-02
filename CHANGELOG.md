@@ -40,9 +40,13 @@ All notable changes to this project are documented here. This project adheres to
   started in was counted. With the overlay on, a drag refused because of where it ends no longer flashes first.
 - **A call on a window that has just closed is now logged as sensitive.** Its UI-text arguments, such as names and
   selectors, were written in plain text even when the window belonged to a password manager.
-- **A window whose process cannot be identified is now refused everywhere.** When Windows gave its process number as 0,
-  for example because it had just closed, input, `desktop_watch` and the wake tools took it for a harmless process, and
-  `check-redaction-rules` did not apply rules for one process to it.
+- **A window whose process cannot be identified is no longer taken for a harmless one.** Windows can give its process
+  number as 0, for example when it has just closed. Input, `desktop_watch` and the wake tools now refuse it, and
+  `check-redaction-rules --window` hides its names if there are rules for one process.
+- **`desktop_key` without a target is refused when the focused element's process cannot be identified.** It used to go
+  by the window around that element.
+- **`check-redaction-rules --window` marks an element it could not check as `[unreadable]` and hides its name.** It used
+  to print the name next to an empty `[rule:]`.
 - **A damaged lease file with a repeated key now reads as locked.** It used to cause an unexpected error; input was
   blocked either way.
 

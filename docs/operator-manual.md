@@ -234,7 +234,7 @@ flaui-mcp check-redaction-rules rules.json --list-windows      # pids + titles
 flaui-mcp check-redaction-rules rules.json --window 12345      # walk that pid
 ```
 
-⚠ `--window` takes a **pid** from `--list-windows`, not a `wN` snapshot handle. A rule-matched element prints its **raw** name — you are debugging your own regex, and a redacted view would make that impossible. OS password fields stay `[REDACTED]` even here, and no element **value** is read on any path.
+⚠ `--window` takes a **pid** from `--list-windows`, not a `wN` snapshot handle. A rule-matched element prints its **raw** name — you are debugging your own regex, and a redacted view would make that impossible. OS password fields stay `[REDACTED]` even here, and so do elements marked `[unreadable]`, where no rule could be checked. No element **value** is read on any path.
 
 ## Watch & audit the agent
 

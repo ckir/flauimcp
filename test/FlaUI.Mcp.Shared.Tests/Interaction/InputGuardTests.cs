@@ -59,6 +59,15 @@ public class InputGuardTests
     }
 
     [Fact]
+    public void A_refusal_says_when_the_program_is_unknown()
+    {
+        var (g, _, _) = Build(ValidLease());
+        var ex = Assert.Throws<ToolException>(() => g.KeyType("hi", new(nint.Zero, 0, null, "ConsoleWindowClass")));
+        Assert.Equal(ToolErrorCode.TargetDenied, ex.Code);
+        Assert.Contains("'unknown'", ex.Message);
+    }
+
+    [Fact]
     public void Interlocked_without_shells_cap_refuses_with_SinkInterlocked()
     {
         var (g, _, _) = Build(ValidLease(caps: Array.Empty<string>()));

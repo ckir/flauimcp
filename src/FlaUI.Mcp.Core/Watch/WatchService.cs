@@ -69,7 +69,7 @@ public sealed class WatchService
                 var procName = SafeProcessName(win);
                 if (PerceptionPolicy.IsDenied(procName))
                     throw new ToolException(ToolErrorCode.TargetDenied,
-                        $"Watching windows owned by '{procName}' is blocked (credential store).",
+                        $"Watching windows owned by '{procName ?? "unknown"}' is blocked (credential store).",
                         "watch a different, non-sensitive window");
                 if (!string.IsNullOrEmpty(scopeRef))
                     _ = _refs.Resolve(windowId, scopeRef!, PopupFinder.SearchRoots(win, desktop)); // REF_NOT_FOUND / REF_STALE_UNRESOLVABLE
@@ -178,10 +178,5 @@ public sealed class WatchService
 
     // Owning process base name (no ".exe") from the window's PID, for the deny-list (mirrors
     // PerceptionManager.SafeProcessName).
-    private static string? SafeProcessName(AutomationElement el)
-    {
-        int pid;
-        try { pid = el.Properties.ProcessId.ValueOrDefault; } catch { pid = -1; }
-        return ProcessIdentity.OfPid(pid);
-    }
+    private static string? SafeProcessName(AutomationElement el) => ProcessIdentity.OfElement(el);
 }

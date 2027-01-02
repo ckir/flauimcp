@@ -238,18 +238,14 @@ public static class CheckRedactionRulesCommand
             var handle = windows.OpenByPidAsync(pid).GetAwaiter().GetResult();
             windows.RunWithWindowAndDesktopAsync(handle, (win, _) =>
             {
-                string? proc = SafeProcName(win);
+                string? proc = ProcessIdentity.OfElement(win);
                 foreach (var el in win.FindAllDescendants())
                 {
                     scanned++;
                     var read = ElementContent.Name(el, classifier, proc);
                     if (!read.Sensitivity.Redact) continue;
                     matched++;
-                    bool os = read.Sensitivity.Source == RedactionSource.Os;
-                    string shown = os ? ElementContent.RedactedToken : read.RawForIdentity;
-                    string why = os ? "os-password" : $"rule:{read.Sensitivity.RuleName}";
-                    string aid = SafeAid(el);
-                    outp.WriteLine($"  [{why}] name={shown}{(aid.Length > 0 ? $" automationId={aid}" : "")}");
+                    outp.WriteLine(MatchLine(read, SafeAid(el)));
                 }
                 return 0;
             }).GetAwaiter().GetResult();
@@ -262,10 +258,16 @@ public static class CheckRedactionRulesCommand
         outp.WriteLine($"would withhold {matched} of {scanned} element(s) in pid {pid}.");
     }
 
-    private static string? SafeProcName(FlaUI.Core.AutomationElements.AutomationElement el)
+    /// <summary>Only a rule match shows the raw name. "unreadable" means no rule could be checked, so no rule is named.</summary>
+    internal static string MatchLine(ElementContent.Read read, string aid)
     {
-        try { return FlaUI.Mcp.Core.Perception.ProcessIdentity.OfPid(el.Properties.ProcessId.ValueOrDefault); }
-        catch { return null; }
+        var (why, shown) = read.Sensitivity.Source switch
+        {
+            RedactionSource.Os => ("os-password", ElementContent.RedactedToken),
+            RedactionSource.Rule => ($"rule:{read.Sensitivity.RuleName}", read.RawForIdentity),
+            _ => ("unreadable", ElementContent.RedactedToken),
+        };
+        return $"  [{why}] name={shown}{(aid.Length > 0 ? $" automationId={aid}" : "")}";
     }
 
     private static string SafeAid(FlaUI.Core.AutomationElements.AutomationElement el)

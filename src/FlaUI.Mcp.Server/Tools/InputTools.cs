@@ -397,18 +397,22 @@ public sealed class InputTools
     // Option A (user-approved 2026-06-30): the no-ref foreground key classifies the FOCUSED element's owner,
     // so an embedded cross-process interlocked pane (e.g. an integrated terminal inside an Allowed host) is
     // caught by the deny-list. Root stays the env's foreground root (so the leaf's pre-send re-verify matches);
-    // identity prefers the focused element, falling back to the root's own identity (no regression) if nothing
-    // is focused / unresolvable.
+    // identity is the focused element's, or the root's own if nothing is focused.
     private async Task<ActionTarget> ResolveForegroundTargetAsync()
     {
         nint root = _env.GetForegroundRoot();
         if (root == 0)
             throw new ToolException(ToolErrorCode.ElementNotActionable,
                 "No foreground window to target.", "focus a window, or pass an explicit ref");
-        var id = await _windows.ResolveFocusedIdentityAsync();
-        if (id is { } f && !string.IsNullOrEmpty(f.Process))
-            return new ActionTarget(root, f.Pid, f.Process, f.Class);
-        var r = _env.ResolveRoot(root); // fallback: root-level identity (no regression vs root-classification)
+        return ForegroundKeyTarget(root, await _windows.ResolveFocusedIdentityAsync(), _env);
+    }
+
+    /// <summary>A focused element whose process is unknown stays unknown, so the guard refuses it. The root's
+    /// identity would vouch for an element that may belong to another program.</summary>
+    internal static ActionTarget ForegroundKeyTarget(nint root, (int Pid, string? Process, string? Class)? focused, IPlatformEnvironment env)
+    {
+        if (focused is { } f) return new ActionTarget(root, f.Pid, f.Process, f.Class);
+        var r = env.ResolveRoot(root);
         return new ActionTarget(root, 0, r.ProcessName, r.WindowClass);
     }
 

@@ -757,7 +757,7 @@ public sealed class WindowManager : IDisposable, IHwndSource
             if (focused is null) return null;
             int pid = -1; string? cls = null;
             try { pid = focused.Properties.ProcessId.ValueOrDefault; } catch { }
-            var proc = SafeProcessName(pid);
+            var proc = FlaUI.Mcp.Core.Perception.ProcessIdentity.OfElement(focused);
             try { cls = focused.Properties.ClassName.ValueOrDefault; } catch { }
             return (pid < 0 ? 0 : pid, proc, cls);
         });

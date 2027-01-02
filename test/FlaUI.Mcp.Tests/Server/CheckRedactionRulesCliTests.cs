@@ -10,6 +10,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
+using FlaUI.Mcp.Core.Perception;
 using FlaUI.Mcp.Server.Install;
 using Xunit;
 
@@ -27,6 +28,14 @@ public class CheckRedactionRulesCliTests : IDisposable
 
     private const string Banner1 = "NOTE: these results reflect the RULE FILE on disk. A running server enforces the rules it loaded at";
     private const string Banner2 = "boot; restart it to apply changes. Exit code 0 means the running server is already enforcing this file.";
+
+    [Theory]
+    [InlineData(RedactionSource.Rule, "acct", "  [rule:acct] name=Balance automationId=id1")]
+    [InlineData(RedactionSource.Os, null, "  [os-password] name=[REDACTED] automationId=id1")]
+    [InlineData(RedactionSource.Unreadable, null, "  [unreadable] name=[REDACTED] automationId=id1")]
+    public void Only_a_rule_match_prints_the_raw_name(RedactionSource source, string? rule, string expected) =>
+        Assert.Equal(expected, CheckRedactionRulesCommand.MatchLine(
+            new ElementContent.Read("[REDACTED]", new Sensitivity(true, source, rule)) { RawForIdentity = "Balance" }, "id1"));
 
     private string ValidRuleFile(string ruleName = "ok")
     {

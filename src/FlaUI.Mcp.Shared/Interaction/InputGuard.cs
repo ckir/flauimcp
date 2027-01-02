@@ -107,7 +107,7 @@ public sealed class InputGuard
         var verdict = _policy.Classify(target.ProcessName, target.WindowClass);
         if (verdict == ActionVerdict.Denied)
             throw new ToolException(ToolErrorCode.TargetDenied,
-                $"Synthetic input into '{target.ProcessName}' is refused (UAC/secure-desktop/credential store).",
+                $"Synthetic input into '{target.ProcessName ?? "unknown"}' is refused (UAC/secure-desktop/credential store).",
                 "target a different, non-sensitive window");
         if (verdict == ActionVerdict.Interlocked && !hasShellsCap)
             throw new ToolException(ToolErrorCode.SinkInterlocked,

@@ -50,7 +50,7 @@ public sealed class WakeTools
                 var procName = SafeProcessName(win);
                 if (PerceptionPolicy.IsDenied(procName))
                     throw new ToolException(ToolErrorCode.TargetDenied,
-                        $"Waking windows owned by '{procName}' is blocked (credential store).",
+                        $"Waking windows owned by '{procName ?? "unknown"}' is blocked (credential store).",
                         "wake a different, non-sensitive window");
                 int p = -1;
                 try { p = win.Properties.ProcessId.ValueOrDefault; } catch { }
@@ -84,10 +84,5 @@ public sealed class WakeTools
         });
 
     // Mirrors WatchService.SafeProcessName.
-    private static string? SafeProcessName(AutomationElement el)
-    {
-        int pid;
-        try { pid = el.Properties.ProcessId.ValueOrDefault; } catch { pid = -1; }
-        return ProcessIdentity.OfPid(pid);
-    }
+    private static string? SafeProcessName(AutomationElement el) => ProcessIdentity.OfElement(el);
 }

@@ -21,7 +21,7 @@ public static class InputTargeting
         nint root = window.Properties.NativeWindowHandle.ValueOrDefault;
         int pid = -1;
         try { pid = window.Properties.ProcessId.ValueOrDefault; } catch { }
-        string? proc = FlaUI.Mcp.Core.Perception.ProcessIdentity.OfPid(pid);
+        string? proc = FlaUI.Mcp.Core.Perception.ProcessIdentity.OfElement(window);
         string? cls = null;
         try { cls = window.Properties.ClassName.ValueOrDefault; } catch { }
         return new ActionTarget(root, pid < 0 ? 0 : pid, proc, cls);
@@ -34,7 +34,7 @@ public static class InputTargeting
     {
         int pid = -1;
         try { pid = el.Properties.ProcessId.ValueOrDefault; } catch { } // F5: a thrown UIA read must fail closed (->Denied), not crash
-        string? proc = FlaUI.Mcp.Core.Perception.ProcessIdentity.OfPid(pid);
+        string? proc = FlaUI.Mcp.Core.Perception.ProcessIdentity.OfElement(el);
         string? cls = null;
         try { cls = el.Properties.ClassName.ValueOrDefault; } catch { } // null/empty if the element has no class
         return new ActionTarget(win.Properties.NativeWindowHandle.ValueOrDefault, pid < 0 ? 0 : pid, proc, cls,
