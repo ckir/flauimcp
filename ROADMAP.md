@@ -1245,3 +1245,18 @@ measurement that contradicts shipped behaviour, look for the test that already p
 
 ### 31. `desktop_close_window` can report `ok:true` while the window stays visible
 **Status:** OPEN 2026-11-06 - seen once on ShareX ("ShareX 21.0"): `{"ok":true}`, `IsWindowVisible` still true after 4 s, UIA `WindowPattern.Close()` hid it. Reported by a subagent during B2 Task 1, NOT yet reproduced by the driver; reproduce on a WinForms window before fixing.
+
+### 32. `desktop_watch` drops events that come from an element reporting process 0
+**Status:** OPEN 2027-01-02 - found by reading the code in the Stage 1 review; not reproduced on a real app.
+
+`focus_changed`, `window_opened` and `window_closed` are delivered only when the event's process number matches the
+watched window's. Some apps report process 0 for a healthy element. The server then drops the event without telling the
+agent. `structure_changed` is not affected. Nothing unsafe gets through: events are only lost.
+
+**Where.** `Uia3EventSource.Handle` reads the process number and `FocusEventFilter.ShouldDeliver` drops 0. Elsewhere
+`ProcessIdentity.PidOfElement` falls back to the window handle, but this callback may read only values saved with the
+event, and the handle is not one of them.
+
+**What it takes:** first measure how often real apps do this, and on which events. A possible fix is to save the window
+handle with each event too and look up its process without asking the app. Not tested. A closed window's handle may no
+longer lead to a process, so `window_closed` may need another answer.
