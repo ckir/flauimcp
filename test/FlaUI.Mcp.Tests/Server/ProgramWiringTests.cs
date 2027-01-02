@@ -41,7 +41,7 @@ public class ProgramWiringTests
 
         // Program.cs may ask for these services and nothing else: a second registration, however it is written, would
         // replace the tested one.
-        string[] stack = ["InputGuard", "ActionBudget", "InputAudit", "ProcessIdentity", "ILeaseProvider", "IPlatformEnvironment", "ISyntheticInput"];
+        string[] stack = ["InputGuard", "ActionBudget", "InputAudit", "ServerIdentity", "ILeaseProvider", "IPlatformEnvironment", "ISyntheticInput"];
         Assert.DoesNotContain(root.DescendantNodes().OfType<IdentifierNameSyntax>(), n => stack.Contains(n.Identifier.Text)
             && n.Parent?.Parent is not GenericNameSyntax { Identifier.Text: "GetRequiredService" });
 

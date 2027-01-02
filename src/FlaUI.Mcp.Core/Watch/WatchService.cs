@@ -7,7 +7,6 @@
 // src/FlaUI.Mcp.Core/Watch/WatchService.cs
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using System.Threading.Channels;
 using System.Threading.Tasks;
@@ -183,8 +182,6 @@ public sealed class WatchService
     {
         int pid;
         try { pid = el.Properties.ProcessId.ValueOrDefault; } catch { pid = -1; }
-        if (pid < 0) return null;
-        try { using var p = Process.GetProcessById(pid); return p.ProcessName; }
-        catch { return null; }
+        return ProcessIdentity.OfPid(pid);
     }
 }

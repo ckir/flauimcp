@@ -5,7 +5,6 @@
 // https://polyformproject.org/licenses/noncommercial/1.0.0/
 
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Linq;
 using FlaUI.Core.AutomationElements;
 using FlaUI.Mcp.Core.Errors;
@@ -89,8 +88,6 @@ public sealed class WakeTools
     {
         int pid;
         try { pid = el.Properties.ProcessId.ValueOrDefault; } catch { pid = -1; }
-        if (pid < 0) return null;
-        try { using var p = Process.GetProcessById(pid); return p.ProcessName; }
-        catch { return null; }
+        return ProcessIdentity.OfPid(pid);
     }
 }

@@ -264,7 +264,7 @@ public static class CheckRedactionRulesCommand
 
     private static string? SafeProcName(FlaUI.Core.AutomationElements.AutomationElement el)
     {
-        try { return System.Diagnostics.Process.GetProcessById(el.Properties.ProcessId.ValueOrDefault).ProcessName; }
+        try { return FlaUI.Mcp.Core.Perception.ProcessIdentity.OfPid(el.Properties.ProcessId.ValueOrDefault); }
         catch { return null; }
     }
 

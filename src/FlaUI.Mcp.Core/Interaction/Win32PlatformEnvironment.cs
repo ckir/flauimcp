@@ -5,7 +5,6 @@
 // https://polyformproject.org/licenses/noncommercial/1.0.0/
 
 using System;
-using System.Diagnostics;
 using System.Text;
 
 namespace FlaUI.Mcp.Core.Interaction;
@@ -34,8 +33,7 @@ public sealed class Win32PlatformEnvironment : IPlatformEnvironment
     {
         if (root == 0) return new PointTarget(0, null, null);
         Win32Interop.GetWindowThreadProcessId(root, out uint pid);
-        string? proc = null;
-        try { using var p = Process.GetProcessById((int)pid); proc = p.ProcessName; } catch { }
+        string? proc = FlaUI.Mcp.Core.Perception.ProcessIdentity.OfPid((int)pid); // null for a window that has closed
         var sb = new StringBuilder(256);
         string? cls = Win32Interop.GetClassName(root, sb, sb.Capacity) > 0 ? sb.ToString() : null;
         return new PointTarget(root, proc, cls);

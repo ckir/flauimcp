@@ -4,7 +4,6 @@
 // You may obtain a copy of the License at:
 // https://polyformproject.org/licenses/noncommercial/1.0.0/
 
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using FlaUI.Mcp.Core.Perception;
@@ -47,9 +46,7 @@ public sealed class CallSensitivity : ICallSensitivity
         var fg = GetForegroundWindow();
         if (fg == IntPtr.Zero) return null;
         GetWindowThreadProcessId(fg, out uint pid);
-        if (pid == 0) return null;
-        try { using var p = Process.GetProcessById((int)pid); return p.ProcessName; }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { return null; }
+        return FlaUI.Mcp.Core.Perception.ProcessIdentity.OfPid((int)pid);
     }
 
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();

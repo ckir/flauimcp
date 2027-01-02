@@ -38,7 +38,7 @@ public class InputStackRegistrationTests
             .AddSingleton<IPlatformEnvironment>(env)
             .AddSingleton<ISyntheticInput>(new RecordingSyntheticInput(env))
             .AddSingleton<ILeaseProvider>(new Leases())
-            .AddSingleton(new ProcessIdentity(sid, elevated))
+            .AddSingleton(new ServerIdentity(sid, elevated))
             .AddSingleton<ILogger<InputGuard>>(new CapturingLogger<InputGuard>())
             .BuildServiceProvider();
     }
@@ -99,7 +99,7 @@ public class InputStackRegistrationTests
     {
         using var sp = new ServiceCollection().AddInputStack().BuildServiceProvider();
         using var me = WindowsIdentity.GetCurrent();
-        Assert.Equal(new ProcessIdentity(me.User!.Value, Environment.IsPrivilegedProcess), sp.GetRequiredService<ProcessIdentity>());
+        Assert.Equal(new ServerIdentity(me.User!.Value, Environment.IsPrivilegedProcess), sp.GetRequiredService<ServerIdentity>());
     }
 
     [Fact]

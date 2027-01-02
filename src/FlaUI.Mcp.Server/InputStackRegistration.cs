@@ -12,9 +12,9 @@ using Microsoft.Extensions.Logging;
 namespace FlaUI.Mcp.Server;
 
 /// <summary>Who this server runs as: the facts about the process that the input guard decides on.</summary>
-public sealed record ProcessIdentity(string Sid, bool IsElevated)
+public sealed record ServerIdentity(string Sid, bool IsElevated)
 {
-    public static ProcessIdentity Current() => new(CurrentUserSid(), ElevationGuard.IsElevated());
+    public static ServerIdentity Current() => new(CurrentUserSid(), ElevationGuard.IsElevated());
 
     private static string CurrentUserSid()
     {
@@ -37,10 +37,10 @@ public static class InputStackRegistration
         services.AddSingleton<ILeaseProvider, FileLeaseProvider>();
         services.AddSingleton(_ => new ActionBudget());            // defaults: 60 / 60s (spec §3.4)
         services.AddSingleton(_ => new InputAudit(Console.Error)); // event-only, stderr (spec §3.4)
-        services.AddSingleton(_ => ProcessIdentity.Current());
+        services.AddSingleton(_ => ServerIdentity.Current());
         return services.AddSingleton(sp =>
         {
-            var identity = sp.GetRequiredService<ProcessIdentity>();
+            var identity = sp.GetRequiredService<ServerIdentity>();
             return new InputGuard(
                 sp.GetRequiredService<ISyntheticInput>(),
                 sp.GetRequiredService<IPlatformEnvironment>(),

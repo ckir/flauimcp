@@ -26,7 +26,7 @@ namespace FlaUI.Mcp.Core.Perception;
 /// pipeline would be hundreds of lines of P/Invoke buying nothing. Nor does it pierce ApplicationFrameHost
 /// to name the hosted app: that silently breaks an operator rule written against "ApplicationFrameHost"
 /// and fails OPEN, which is strictly worse than the status quo.</summary>
-internal static class ProcessIdentity
+public static class ProcessIdentity
 {
     /// <summary>The owning process's base name, or null when it genuinely cannot be determined.
     ///

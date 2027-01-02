@@ -755,9 +755,9 @@ public sealed class WindowManager : IDisposable, IHwndSource
         {
             var focused = _automation.FocusedElement();
             if (focused is null) return null;
-            int pid = -1; string? proc = null; string? cls = null;
+            int pid = -1; string? cls = null;
             try { pid = focused.Properties.ProcessId.ValueOrDefault; } catch { }
-            if (pid >= 0) { try { using var p = Process.GetProcessById(pid); proc = p.ProcessName; } catch { } }
+            var proc = SafeProcessName(pid);
             try { cls = focused.Properties.ClassName.ValueOrDefault; } catch { }
             return (pid < 0 ? 0 : pid, proc, cls);
         });

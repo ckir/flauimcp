@@ -4,7 +4,6 @@
 // You may obtain a copy of the License at:
 // https://polyformproject.org/licenses/noncommercial/1.0.0/
 
-using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using FlaUI.Core.AutomationElements;
@@ -22,8 +21,7 @@ public static class InputTargeting
         nint root = window.Properties.NativeWindowHandle.ValueOrDefault;
         int pid = -1;
         try { pid = window.Properties.ProcessId.ValueOrDefault; } catch { }
-        string? proc = null;
-        if (pid >= 0) { try { using var p = Process.GetProcessById(pid); proc = p.ProcessName; } catch { } }
+        string? proc = FlaUI.Mcp.Core.Perception.ProcessIdentity.OfPid(pid);
         string? cls = null;
         try { cls = window.Properties.ClassName.ValueOrDefault; } catch { }
         return new ActionTarget(root, pid < 0 ? 0 : pid, proc, cls);
@@ -36,8 +34,7 @@ public static class InputTargeting
     {
         int pid = -1;
         try { pid = el.Properties.ProcessId.ValueOrDefault; } catch { } // F5: a thrown UIA read must fail closed (->Denied), not crash
-        string? proc = null;
-        if (pid >= 0) { try { using var p = Process.GetProcessById(pid); proc = p.ProcessName; } catch { } }
+        string? proc = FlaUI.Mcp.Core.Perception.ProcessIdentity.OfPid(pid);
         string? cls = null;
         try { cls = el.Properties.ClassName.ValueOrDefault; } catch { } // null/empty if the element has no class
         return new ActionTarget(win.Properties.NativeWindowHandle.ValueOrDefault, pid < 0 ? 0 : pid, proc, cls,
