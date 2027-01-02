@@ -38,6 +38,8 @@ All notable changes to this project are documented here. This project adheres to
 - **A refused paste, and any input refused while the overlay is on, now appears in the server log** as `input.decision`.
 - **A drag into another window now also counts against that window's limit of 60 actions a minute.** Only the window it
   started in was counted. With the overlay on, a drag refused because of where it ends no longer flashes first.
+- **A call on a window that has just closed is now logged as sensitive.** Its UI-text arguments, such as names and
+  selectors, were written in plain text even when the window belonged to a password manager.
 - **A damaged lease file with a repeated key now reads as locked.** It used to cause an unexpected error; input was
   blocked either way.
 

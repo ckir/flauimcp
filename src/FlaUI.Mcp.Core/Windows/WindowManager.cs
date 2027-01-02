@@ -162,7 +162,7 @@ public sealed class WindowManager : IDisposable, IHwndSource
     {
         if (!_hwnds.TryGetValue(handle.Id, out var hwnd) || hwnd == IntPtr.Zero) return null;
         GetWindowThreadProcessId(hwnd, out uint pid);
-        try { using var p = Process.GetProcessById((int)pid); return p.ProcessName; } catch { return null; }
+        return SafeProcessName((int)pid); // null for a window that has closed (pid 0)
     }
 
     /// <summary>GW_OWNER of an HWND (0 if none). Used by the leak rule to detect a modal owned by the exact

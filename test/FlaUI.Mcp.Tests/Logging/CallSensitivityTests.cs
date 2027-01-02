@@ -72,6 +72,15 @@ public sealed class CallSensitivityTests : IDisposable
     }
 
     [Fact]
+    public void A_window_that_has_closed_is_sensitive()
+    {
+        var id = OwnWindow();
+        Assert.True(DestroyWindow(_hwnd));
+        _hwnd = IntPtr.Zero;
+        Assert.Equal((true, false), Make(false).Decide(Tool("desktop_get_text"), Args($$"""{"window":"{{id}}"}""")));
+    }
+
+    [Fact]
     public void An_unknown_window_id_fails_closed()
     {
         Assert.Equal((true, false), Make(false).Decide(Tool("desktop_get_text"), Args("""{"window":"w999"}""")));
