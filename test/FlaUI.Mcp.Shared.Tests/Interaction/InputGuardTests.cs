@@ -402,6 +402,35 @@ public class InputGuardTests
     }
 
     [Fact]
+    public void A_drag_counts_against_the_window_it_starts_in()
+    {
+        var budget = new ActionBudget(maxPerWindow: 1, windowSeconds: 60);
+        var (g, sink, _) = Build(ValidLease(), budget: budget);
+        Assert.True(budget.TryConsume(OtherWindow.Root, Now, default));
+        Assert.Equal(ToolErrorCode.InputBudgetExceeded,
+            Assert.Throws<ToolException>(() => g.PreflightInput(OtherWindow, "drag", Notepad)).Code);
+        Assert.Equal(ToolErrorCode.InputBudgetExceeded,
+            Assert.Throws<ToolException>(() => g.MouseDrag(0, 0, 9, 9, "left", OtherWindow, Notepad)).Code);
+        Assert.Empty(sink.Calls);
+        Assert.True(budget.HasFreeSlot(Notepad.Root, Now, default)); // refused, so the end window paid nothing
+    }
+
+    [Theory]
+    [InlineData("consent", ToolErrorCode.TargetDenied)]
+    [InlineData(null, ToolErrorCode.TargetDenied)]
+    [InlineData("WindowsTerminal", ToolErrorCode.SinkInterlocked)]
+    public void A_drag_out_of_a_refused_window_is_refused(string? process, ToolErrorCode expected)
+    {
+        var audit = new StringWriter();
+        var (g, sink, _) = Build(ValidLease(), audit: audit);
+        var start = new ActionTarget(nint.Zero, 0, process, "AnyClass");
+        Assert.Equal(expected, Assert.Throws<ToolException>(() => g.PreflightInput(start, "drag", Notepad)).Code);
+        Assert.Equal(expected, Assert.Throws<ToolException>(() => g.MouseDrag(0, 0, 9, 9, "left", start, Notepad)).Code);
+        Assert.Empty(sink.Calls);
+        Assert.Empty(audit.ToString());
+    }
+
+    [Fact]
     public void A_drag_within_one_window_counts_once()
     {
         var (g, _, _) = Build(ValidLease());
@@ -517,6 +546,32 @@ public class InputGuardTests
 
     private static ActionTarget WithElement(string runtimeId) =>
         new(nint.Zero, 5, "notepad", "Notepad", new ElementIdentity(runtimeId, null, null, null, default));
+
+    /// The sender compares this number with the window it is about to reach. Most tests here use 0 on both sides, where
+    /// a lost number would go unnoticed.
+    [Fact]
+    public void Every_action_names_its_own_window_to_the_sender_and_the_audit()
+    {
+        var audit = new StringWriter();
+        var budget = new ActionBudget(maxPerWindow: 4, windowSeconds: 60);
+        var (g, sink, env) = Build(ValidLease(), budget: budget, audit: audit);
+        ActionTarget target = new(42, 0, "notepad", "Notepad"), drop = new(43, 0, "explorer", "CabinetWClass");
+        env.ForegroundRoot = 42;
+        env.HitTest = (x, _) => new PointTarget(x == 9 ? 43 : 42, null, null);
+
+        g.KeyType("x", target);
+        g.KeyChord([], "Enter", target);
+        g.MouseClick(1, 1, "left", 1, [], target);
+        g.MouseDrag(0, 0, 9, 9, "left", target, drop);
+        g.AuthorizeTextMutation(target, "set_caret");
+
+        Assert.Equal(4, sink.Calls.Count);
+        Assert.Equal(0, budget.Remaining(42, Now, default));
+        Assert.Equal(3, budget.Remaining(43, Now, default));
+        var windows = audit.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)
+            .Select(l => l.Split(' ').Single(f => f.StartsWith("window=")));
+        Assert.Equal(["window=42", "window=42", "window=42", "window=42", "window=43", "window=42"], windows);
+    }
 
     [Fact]
     public void Every_action_is_audited_with_its_name_its_size_and_its_element()

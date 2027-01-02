@@ -33,6 +33,11 @@ public class GetFocusedElementTests : IClassFixture<TestAppFixture>
         var json = await snap.DesktopGetFocusedElement();
         using var doc = JsonDocument.Parse(json);
         Assert.StartsWith("e", doc.RootElement.GetProperty("ref").GetString());
-        Assert.StartsWith("w", doc.RootElement.GetProperty("window").GetProperty("handle").GetString());
+        var window = doc.RootElement.GetProperty("window");
+        Assert.Equal(_app.Process.Id, window.GetProperty("pid").GetInt32());
+        // The handle is for acting on the window, and an action checks that it still has the recorded owner.
+        var returned = new WindowHandle(window.GetProperty("handle").GetString()!);
+        Assert.NotEqual(handle, returned);
+        Assert.True(await mgr.RunOnWindowActionAsync(returned, (_, _) => true, 5000));
     }
 }

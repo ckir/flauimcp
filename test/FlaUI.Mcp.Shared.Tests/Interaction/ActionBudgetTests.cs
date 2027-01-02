@@ -45,6 +45,16 @@ public class ActionBudgetTests
         Assert.Equal(3, b.Remaining(1, T(61), T(0)));
     }
 
+    /// The server uses the defaults: 60 actions in 60 seconds.
+    [Fact]
+    public void The_default_is_sixty_actions_in_sixty_seconds()
+    {
+        var b = new ActionBudget();
+        for (int i = 0; i < 60; i++) Assert.True(b.TryConsume(1, T(0), T(0)));
+        Assert.False(b.TryConsume(1, T(59), T(0)));
+        Assert.Equal(60, b.Remaining(1, T(60), T(0)));
+    }
+
     [Fact]
     public void New_lease_write_resets_the_budget()
     {

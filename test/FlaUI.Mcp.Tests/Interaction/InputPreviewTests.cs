@@ -65,11 +65,13 @@ public class InputPreviewTests
     }
 
     [Fact]
-    public async Task A_drag_into_a_refused_window_is_not_shown()
+    public async Task A_drag_into_or_out_of_a_refused_window_is_not_shown()
     {
         var (tools, overlay, _) = Build();
         Assert.Equal(ToolErrorCode.SinkInterlocked, (await Assert.ThrowsAsync<ToolException>(
             () => tools.PreviewSyntheticAsync(Notepad, Rect, "drag", Terminal))).Code);
+        Assert.Equal(ToolErrorCode.SinkInterlocked, (await Assert.ThrowsAsync<ToolException>(
+            () => tools.PreviewSyntheticAsync(Terminal, Rect, "drag", Notepad))).Code);
         Assert.Empty(overlay.Shown);
     }
 

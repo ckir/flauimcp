@@ -19,7 +19,8 @@ using Xunit;
 
 namespace FlaUI.Mcp.Tests.Logging;
 
-/// <summary>Spec §6.3: how a call is classified. The foreground branch depends on the real desktop and is not tested.</summary>
+/// <summary>Spec §6.3: how a call is classified. Which window is in front depends on the
+/// real desktop, so for the foreground branch only the parts that do not are tested.</summary>
 public sealed class CallSensitivityTests : IDisposable
 {
     private readonly AutomationDispatcher _d = new();
@@ -94,6 +95,17 @@ public sealed class CallSensitivityTests : IDisposable
         var args = Args("""{"text":"x"}""");
         Assert.Equal((false, true), Make(false).Decide(tool, args));
         Assert.Equal((true, true), Make(true).Decide(tool, args));
+    }
+
+    /// A rule for every app makes any window in front sensitive, whichever it is.
+    [Fact]
+    public void A_tool_that_acts_on_the_window_in_front_is_judged_by_that_window()
+    {
+        var tool = Tool("desktop_key");
+        Assert.True(tool.ForegroundTarget);
+        var args = Args("""{"chord":"Enter"}""");
+        Assert.False(Make(false).Decide(tool, args).Targetless);
+        Assert.Equal((true, false), Make(false, RuleFor(null)).Decide(tool, args));
     }
 
     [Fact]

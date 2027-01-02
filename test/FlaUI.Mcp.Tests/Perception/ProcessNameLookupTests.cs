@@ -43,20 +43,45 @@ public class ProcessNameLookupTests
         var uses = Directory.EnumerateFiles(Path.Combine(dir!.FullName, "src"), "*.cs", SearchOption.AllDirectories)
             .Where(f => !f.Contains($"{sep}obj{sep}") && !f.Contains($"{sep}bin{sep}"))
             .SelectMany(f => CSharpSyntaxTree.ParseText(File.ReadAllText(f)).GetRoot().DescendantNodes().OfType<IdentifierNameSyntax>()
-                .Where(n => n.Identifier.Text is "GetProcessById" or "GetProcesses" or "GetProcessesByName" || n.Parent?.ToString().EndsWith("Properties.ProcessId") == true && n.Identifier.Text == "ProcessId")
+                .Where(n => n.Identifier.Text is "GetProcessById" or "GetProcesses" or "GetProcessesByName"
+                    || n is { Identifier.Text: "ProcessId", Parent: MemberAccessExpressionSyntax m } && m.Name == n && m.Expression.ToString() != "Environment")
                 .Select(n => $"{Path.GetFileNameWithoutExtension(f)}.{n.Ancestors().OfType<MethodDeclarationSyntax>().FirstOrDefault()?.Identifier.Text}: {n.Identifier.Text}"))
-            .Distinct().Order(StringComparer.Ordinal);
+            .Order(StringComparer.Ordinal);
         Assert.Equal(
         [
             "JsonlFileLoggerProvider.DefaultIsAlive: GetProcessById", // reads the start time
             "PopupFinder.FindOwnerPopups: ProcessId",                 // has its own answer for 0
+            "PopupFinder.FindOwnerPopups: ProcessId",                 // compared with the line above
             "ProcessIdentity.OfPid: GetProcessById",
             "ProcessIdentity.PidOfElement: ProcessId",
             "ServerStateFile.Liveness: GetProcessById",               // reads the start time
             "Uia3EventSource.Handle: ProcessId",                      // may read only cached values
+            "Uia3EventSource.RegisterOnSta: ProcessId",               // asks for the value to be cached
             "WindowManager.LaunchAppAsync: GetProcesses",             // names only words a timeout message
             "WindowManager.TryWatchProcessExit: GetProcessById",      // waits for the exit
         ], uses);
+    }
+
+    /// Null is how an unknown process is refused, so a stand-in such as "unknown" would let it through.
+    [Fact]
+    public void An_unknown_process_name_is_never_replaced_before_it_is_judged()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "FlaUI.Mcp.slnx"))) dir = dir.Parent;
+        Assert.True(dir is not null, "could not find FlaUI.Mcp.slnx above the test assembly");
+        foreach (var (file, method) in new[] { ("FlaUI.Mcp.Core/Watch/WatchService.cs", "WatchAsync"), ("FlaUI.Mcp.Server/Tools/WakeTools.cs", "DesktopWakeAccessibility") })
+        {
+            var methods = CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(dir!.FullName, "src", file))).GetRoot()
+                .DescendantNodes().OfType<MethodDeclarationSyntax>().ToList();
+            Assert.Equal("ProcessIdentity.OfElement(el)", Assert.Single(methods, m => m.Identifier.Text == "SafeProcessName").ExpressionBody!.Expression.ToString());
+
+            var body = Assert.Single(methods, m => m.Identifier.Text == method);
+            var name = Assert.Single(body.DescendantNodes().OfType<VariableDeclaratorSyntax>(), v => v.Identifier.Text == "procName");
+            Assert.Equal("SafeProcessName(win)", name.Initializer!.Value.ToString());
+            var check = Assert.Single(body.DescendantNodes().OfType<IfStatementSyntax>(), i => i.Condition.ToString() == "PerceptionPolicy.IsDenied(procName)");
+            Assert.Contains("ToolErrorCode.TargetDenied", Assert.IsType<ThrowStatementSyntax>(check.Statement).ToString());
+            Assert.DoesNotContain(body.DescendantNodes().OfType<AssignmentExpressionSyntax>(), a => a.Left.ToString() == "procName");
+        }
     }
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
